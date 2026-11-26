@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
@@ -91,9 +93,17 @@ async def _log_server_errors(request, call_next):
     return response
 
 
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"  # independent of the working directory
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    return {"status": "ok"}
+
+
 app.mount(
     "/static",
-    StaticFiles(directory="frontend"),
+    StaticFiles(directory=str(FRONTEND_DIR)),
     name="static"
 )
 
@@ -102,13 +112,13 @@ app.mount(
 def home():
 
     return FileResponse(
-        "frontend/index.html"
+        FRONTEND_DIR / "index.html"
     )
 
 
 @app.get("/admin", include_in_schema=False)
 def admin_panel():
-    return FileResponse("frontend/admin/index.html", headers={
+    return FileResponse(FRONTEND_DIR / "admin" / "index.html", headers={
         "Cache-Control": "no-store", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
     })

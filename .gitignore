@@ -1,10 +1,13 @@
-# .env
-# token.json
-# credentials/
-# tokens/
-# .venv/
-# __pycache__/
-# *.pyc
 .env
+.env.*
+!.env.example
 tokens/
-mailgenie.db
+credentials/
+*.db
+*.db-journal
+scheduled_attachments/
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/

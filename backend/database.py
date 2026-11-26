@@ -2,7 +2,15 @@ from sqlalchemy import create_engine, text, inspect
 from sqlalchemy.orm import declarative_base, sessionmaker
 import os
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./mailgenie.db")
+from pathlib import Path
+
+# Default SQLite file lives in the project root regardless of the working
+# directory (as_posix keeps the URL valid on Windows).
+_DEFAULT_DB = (Path(__file__).resolve().parent.parent / "mailgenie.db").as_posix()
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{_DEFAULT_DB}")
+# Some hosts hand out legacy "postgres://" URLs, which SQLAlchemy 2 rejects.
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len("postgres://"):]
 
 _IS_SQLITE = DATABASE_URL.startswith("sqlite")
 

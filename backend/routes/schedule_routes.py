@@ -27,7 +27,7 @@ EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 RECURRENCE_TYPES = {"none", "daily", "weekly", "monthly", "custom"}
 STATUSES = {"draft", "scheduled", "pending", "processing", "sent", "failed", "cancelled"}
 
-ATTACHMENTS_ROOT = "scheduled_attachments"
+ATTACHMENTS_ROOT = os.getenv("ATTACHMENTS_ROOT", "scheduled_attachments")
 
 
 class RecurrenceConfig(BaseModel):

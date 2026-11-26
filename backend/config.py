@@ -1,7 +1,10 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent  # defaults below do not depend on the working directory
 
 
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
@@ -41,10 +44,13 @@ OPTIONAL_GOOGLE_SCOPES = os.getenv(
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 
-CLIENT_SECRET_FILE = os.getenv(
-    "CLIENT_SECRET_FILE",
-    "credentials/client_secret.json"
-)
+def _abs(path: str) -> str:
+    """Relative paths (from .env or defaults) resolve against the project root, not the cwd."""
+    p = Path(path).expanduser()
+    return str(p if p.is_absolute() else PROJECT_ROOT / p)
+
+
+CLIENT_SECRET_FILE = _abs(os.getenv("CLIENT_SECRET_FILE", "credentials/client_secret.json"))
 
 # Optional. Defaults to <request origin>/api/auth/callback, which must be an
 # authorized redirect URI in the Google Cloud OAuth client.
@@ -53,7 +59,7 @@ OAUTH_REDIRECT_URI = os.getenv("OAUTH_REDIRECT_URI")
 # Fernet key used to encrypt stored Gmail tokens. If unset, one is generated
 # and kept in tokens/.encryption_key (git-ignored).
 TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY")
-TOKEN_DIRECTORY = os.getenv("TOKEN_DIRECTORY", "tokens")
+TOKEN_DIRECTORY = _abs(os.getenv("TOKEN_DIRECTORY", "tokens"))
 
 
 # Public base URL of this app (e.g. https://mail.example.com). Needed only for

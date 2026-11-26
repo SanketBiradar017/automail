@@ -1,9 +1,5 @@
-(AutoMail AI – Intelligent Email Automation System) :~/my_project/AutoMail AI – Intelligent Email Automation System$ 
+AutoMail AI starts as ONE server; FastAPI serves the frontend too (relative /api calls).
+Do NOT run "python -m http.server" - it breaks every /api request.
 
-front end   
-~/my_project/AutoMail AI – Intelligent Email Automation System/frontend$       python3 -m http.server 5500
-
-
-backend 
-
-:~/my_project/AutoMail AI – Intelligent Email Automation System$              uvicorn backend.main:app --reload
+Linux/macOS:  uvicorn backend.main:app --reload        -> http://localhost:8000
+Windows:      .\run.ps1

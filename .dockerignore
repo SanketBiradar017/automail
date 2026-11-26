@@ -1,0 +1,8 @@
+.venv
+.git
+.env
+tokens
+credentials
+*.db
+__pycache__
+scheduled_attachments

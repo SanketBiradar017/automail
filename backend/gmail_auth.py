@@ -76,7 +76,7 @@ def _client_config() -> dict:
     client_secret = GOOGLE_CLIENT_SECRET
 
     if not (client_id and client_secret) and os.path.exists(CLIENT_SECRET_FILE):
-        with open(CLIENT_SECRET_FILE) as f:
+        with open(CLIENT_SECRET_FILE, encoding="utf-8") as f:
             data = json.load(f)
         info = data.get("web") or data.get("installed") or {}
         client_id = client_id or info.get("client_id")

@@ -52,6 +52,16 @@ class AttachmentItem(BaseModel):
     content_base64: str
     mime_type: Optional[str] = "application/octet-stream"
 
+    @field_validator("filename")
+    @classmethod
+    def _safe_filename(cls, v: str) -> str:
+        # Strip any directory part (both separators) and characters illegal on
+        # Windows, so a name can never escape the attachment directory.
+        name = re.sub(r'[<>:"|?*\x00-\x1f]', "_", v.replace("\\", "/").split("/")[-1]).strip(" .")
+        if not name:
+            raise ValueError("invalid attachment filename")
+        return name
+
 
 # Request for generating an email
 class EmailGenerateRequest(BaseModel):

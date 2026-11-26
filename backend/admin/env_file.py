@@ -22,7 +22,7 @@ def set_env_var(name: str, value: str, path: Path = None) -> None:
     path = path or ENV_PATH
     if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or any(c in value for c in "\r\n\0"):
         raise ValueError("invalid .env name or value")
-    lines = path.read_text().splitlines() if path.exists() else []
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     pat = re.compile(rf"^\s*(export\s+)?{re.escape(name)}\s*=")
     out, done = [], False
     for ln in lines:
@@ -38,7 +38,7 @@ def set_env_var(name: str, value: str, path: Path = None) -> None:
         out.append(f"{name}={value}")
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".env.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w") as f:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write("\n".join(out) + "\n")
         os.chmod(tmp, 0o600)
         os.replace(tmp, path)
