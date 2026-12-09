@@ -25,7 +25,7 @@
 
     <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/final/favicon-32.png">
     <link rel="apple-touch-icon" href="/static/brand/final/favicon-192.png">
-    <link rel="stylesheet" href="/static/style.css?v=105">
+    <link rel="stylesheet" href="/static/style.css?v=119">
 
 </head>
 
@@ -120,7 +120,7 @@
             <div class="home-hero hero-split">
 
                 <div class="hero-copy">
-                <div class="badge reveal">✦ Your emails, on autopilot</div>
+                <div class="badge reveal">✉ Your emails, on autopilot</div>
 
                 <h1 class="home-title">
                     <span class="line"><span class="word" style="--i:0">Write</span> <span class="word" style="--i:1">smarter.</span></span>
@@ -129,8 +129,8 @@
                 </h1>
 
                 <p class="home-sub reveal" style="--d:0.5s">
-                    Generate professional emails with AI, send them through your own Gmail,
-                    follow up automatically, and see which messages actually get replies.
+                    Generate professional emails with AI, send personalised campaigns through your own Gmail,
+                    follow up automatically, and let AI sort your inbox by what needs you.
                 </p>
 
                 <div class="home-cta reveal" style="--d:0.65s">
@@ -149,7 +149,7 @@
                 <div class="mock-row"><b>Subject</b><span>Quick intro — partnership idea</span></div>
                 <div class="mock-body"><span id="mockTyped"></span><span class="caret"></span></div>
                 <div class="mock-foot">
-                    <span class="mock-chip">✦ Written by AI</span>
+                    <span class="mock-chip">✉ Written by AI</span>
                     <span class="mock-chip">🔁 Follow-up in 48h</span>
                     <span class="mock-send">Send</span>
                 </div>
@@ -161,12 +161,15 @@
             </div>
 
             <div class="feature-grid">
-                <article class="feature scroll-reveal" style="--d:0s" data-goto="compose"><div class="feature-ico">✦</div><h3>AI compose</h3><p>Describe what you need; Gemini drafts a clean, personal email in seconds.</p></article>
-                <article class="feature scroll-reveal" style="--d:0.08s" data-goto="bulk"><div class="feature-ico">📨</div><h3>Bulk campaigns</h3><p>Paste or upload a CSV and send up to 500 personalised emails at once.</p></article>
-                <article class="feature scroll-reveal" style="--d:0.16s" data-goto="schedule"><div class="feature-ico">🗓</div><h3>Smart scheduling</h3><p>Pick a time zone, set recurrence, and let it send while you sleep.</p></article>
-                <article class="feature scroll-reveal" style="--d:0.24s" data-goto="followups"><div class="feature-ico">🔁</div><h3>Auto follow-ups</h3><p>Threaded nudges that stop the moment the recipient replies.</p></article>
-                <article class="feature scroll-reveal" style="--d:0.32s" data-goto="analytics"><div class="feature-ico">📊</div><h3>Analytics</h3><p>Reply and bounce rates, subject-line comparison, and CSV reports.</p></article>
-                <article class="feature scroll-reveal" style="--d:0.40s" data-goto="history"><div class="feature-ico">🔒</div><h3>Your Gmail, your data</h3><p>Sends from your own account. Tokens are encrypted at rest.</p></article>
+                <article class="feature scroll-reveal" style="--d:0s" data-goto="compose"><div class="feature-ico">✉</div><h3>AI compose</h3><p>Describe what you need; Gemini drafts a clean, personal email in seconds.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.08s" data-goto="bulk" data-mode="smartreach"><div class="feature-ico">🎯</div><h3>Smart Send AI <em class="feature-new">new</em></h3><p>Upload a list and get a different, personalised email for every person. Review, edit and approve each one before anything is sent.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.16s" data-goto="inboxanalysis"><div class="feature-ico">🧠</div><h3>Inbox Analysis <em class="feature-new">new</em></h3><p>AI sorts your inbox by what needs you: replies due, tasks, meetings and deadlines ranked Critical to Low.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.24s" data-goto="bulk"><div class="feature-ico">📨</div><h3>Bulk campaigns</h3><p>Paste or upload a CSV and send up to 500 emails at once, or switch to Smart Send AI for personalised ones.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.32s" data-goto="schedule"><div class="feature-ico">🗓</div><h3>Smart scheduling</h3><p>Pick a time zone, set recurrence, and let it send while you sleep.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.40s" data-goto="followups"><div class="feature-ico">🔁</div><h3>Auto follow-ups</h3><p>Threaded nudges that stop the moment the recipient replies.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.48s" data-goto="analytics"><div class="feature-ico">📊</div><h3>Analytics &amp; insights</h3><p>Reply and bounce rates, unanswered emails, failures, follow-up suggestions and AI insights.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.56s" data-goto="replies"><div class="feature-ico">💬</div><h3>Reply Assistant</h3><p>Read the thread, spot what needs answering, and get a draft reply. Nothing is sent until you click Send.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.64s" data-goto="history"><div class="feature-ico">🔒</div><h3>Your Gmail, your data</h3><p>Sends from your own account. Tokens are encrypted at rest.</p></article>
             </div>
 
             <div class="home-section-head scroll-reveal">
@@ -175,14 +178,19 @@
 
             <ol class="steps">
                 <li class="scroll-reveal" style="--d:0s"><span>1</span><div><h4>Connect Gmail</h4><p>Sign in with Google once.</p></div></li>
-                <li class="scroll-reveal" style="--d:0.1s"><span>2</span><div><h4>Write or generate</h4><p>Let AI draft, then edit freely.</p></div></li>
+                <li class="scroll-reveal" style="--d:0.1s"><span>2</span><div><h4>Write or generate</h4><p>Let AI draft one email, or a unique one per recipient.</p></div></li>
                 <li class="scroll-reveal" style="--d:0.2s"><span>3</span><div><h4>Send, schedule, follow up</h4><p>Automations run in the background.</p></div></li>
-                <li class="scroll-reveal" style="--d:0.3s"><span>4</span><div><h4>Measure</h4><p>See replies and what to improve.</p></div></li>
+                <li class="scroll-reveal" style="--d:0.3s"><span>4</span><div><h4>Measure &amp; stay on top</h4><p>See replies, and let Inbox Analysis flag what needs you.</p></div></li>
             </ol>
 
             <div class="home-final scroll-reveal">
-                <h2>Ready to send your first one?</h2>
-                <button class="send home-btn" type="button" data-goto="compose">Compose an email →</button>
+                <div class="mail-loader hf-plane" aria-hidden="true"><div class="ml-stage">
+                    <svg class="ml-trail" viewBox="0 0 200 120"><path d="M10 96 C 55 8, 120 136, 190 28"/></svg>
+                    <span class="ml-mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span class="ml-mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span class="ml-mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span class="ml-mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
+                    <div class="ml-plane"><svg viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></div>
+                </div></div>
+                <div class="hf-copy"><h2>Ready to send your first one?</h2>
+                <button class="send home-btn" type="button" data-goto="compose">Compose an email →</button></div>
             </div>
 
         </section>
@@ -251,7 +259,7 @@
 
                 <div class="subject-row">
                     <label for="subject">Subject</label>
-                    <button type="button" class="subject-ai-btn" id="subjectAiBtn" onclick="generateBodyFromSubject()" title="Write the email body with AI from this subject">✦ Generate body</button>
+                    <button type="button" class="subject-ai-btn" id="subjectAiBtn" onclick="generateBodyFromSubject()" title="Write the email body with AI from this subject">✉ Generate body</button>
                 </div>
 
                 <input
@@ -297,7 +305,7 @@
                     id="generateBtn"
                     onclick="generateEmail()"
                 >
-                    <span class="btn-label">✦ Generate Email</span>
+                    <span class="btn-label">✉ Generate Email</span>
                 </button>
 
             </div>
@@ -332,7 +340,7 @@
 
                     <div class="empty-state" id="previewEmptyState">
 
-                        <div class="empty-icon">✦</div>
+                        <div class="empty-icon">✉</div>
 
                         <h3>Your email will appear here</h3>
 
@@ -455,7 +463,7 @@
                         class="send"
                         onclick="startNewEmail()"
                     >
-                        <span class="btn-label">✦ Send Another Email</span>
+                        <span class="btn-label">✉ Send Another Email</span>
                     </button>
 
                 </div>
@@ -506,7 +514,7 @@
                         id="bulkGenerateBtn"
                         onclick="generateBulkEmail()"
                     >
-                        <span class="btn-label">✦ Generate with AI</span>
+                        <span class="btn-label">✉ Generate with AI</span>
                     </button>
                 </label>
 
@@ -996,7 +1004,7 @@
             <label for="scheduleBody" class="label-with-action">
                 <span>Email Body</span>
                 <button type="button" class="inline-generate-btn" id="scheduleGenerateBtn" onclick="generateScheduleEmail()">
-                    <span class="btn-label">✦ Generate with AI</span>
+                    <span class="btn-label">✉ Generate with AI</span>
                 </button>
             </label>
             <textarea id="scheduleBody" placeholder="Write your email... (or type a quick description and click Generate)"></textarea>
@@ -1141,18 +1149,18 @@
     <script src="/static/session.js?v=3"></script>
     <script src="/static/avatars.js?v=1"></script>
     <script src="/static/ticks.js?v=3"></script>
-    <script src="/static/app.js?v=48"></script>
+    <script src="/static/app.js?v=49"></script>
     <script src="/static/account.js?v=3"></script>
-    <script src="/static/home.js?v=2"></script>
+    <script src="/static/home.js?v=4"></script>
     <script src="/static/globe.js?v=6"></script>
     <script src="/static/analytics.js?v=19"></script>
     <script src="/static/engagement.js?v=4"></script>
     <script src="/static/insights.js?v=2"></script>
-    <script src="/static/smartreach.js?v=6"></script>
+    <script src="/static/smartreach.js?v=7"></script>
     <script src="/static/inbox_analysis.js?v=1"></script>
-    <script src="/static/replies.js?v=9"></script>
+    <script src="/static/replies.js?v=10"></script>
     <script src="/static/inbox.js?v=9"></script>
-    <script src="/static/templates.js?v=2"></script>
+    <script src="/static/templates.js?v=3"></script>
 
 </body>
 

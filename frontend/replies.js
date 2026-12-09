@@ -93,7 +93,7 @@
 
             <div class="rp-assist">
                 <div class="rp-assist-head">
-                    <h4>✦ Assistant</h4>
+                    <h4>✉ Assistant</h4>
                     <button type="button" class="secondary an-btn" id="rpAnalyze">Summarize &amp; find questions</button>
                 </div>
                 <div id="rpAnalysis"></div>
@@ -105,7 +105,7 @@
                 </div>
                 <input id="rpInstructions" type="text" maxlength="600" autocomplete="off"
                        placeholder="Optional: tell the AI what to say (e.g. “accept, propose Tuesday 3pm”)">
-                <button type="button" class="send rp-gen" id="rpGenerate">✦ Draft reply</button>
+                <button type="button" class="send rp-gen" id="rpGenerate">✉ Draft reply</button>
 
                 <div id="rpDraftBox" style="display:none">
                     <label for="rpDraft">Draft ${replyTo ? `<span class="optional-tag rp-to">will be sent to ${Avatar.html(replyTo, "sm")}${esc(replyTo)}</span>` : ""}</label>
@@ -173,7 +173,7 @@
         } catch (e) {
             toast(e.message, "error");
         } finally {
-            if (btn.isConnected) { btn.disabled = false; btn.textContent = "✦ Draft reply"; }
+            if (btn.isConnected) { btn.disabled = false; btn.textContent = "✉ Draft reply"; }
         }
     }
 

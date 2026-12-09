@@ -183,7 +183,7 @@
             <label for="tlInstr">Additional instructions <span class="optional-tag">(optional)</span></label>
             <textarea id="tlInstr" rows="2" maxlength="800" placeholder="e.g. mention I met them at the conference"></textarea>
 
-            <button type="button" class="send tl-primary" id="tlGenerate">✦ Generate email</button>
+            <button type="button" class="send tl-primary" id="tlGenerate">✉ Generate email</button>
             <div class="tl-actions">
                 <button type="button" class="secondary" id="tlSave">${d.id ? "Save changes" : "Save as my template"}</button>
                 ${d.ref ? '<button type="button" class="secondary" id="tlDup">Duplicate</button>' : ""}
@@ -231,7 +231,7 @@
         ["tlGenerate", "tlRegen", "tlSend"].forEach(id => {
             const el = $(id); if (!el) return;
             el.disabled = b;
-            if (id === "tlGenerate") el.textContent = b ? "Generating…" : "✦ Generate email";
+            if (id === "tlGenerate") el.textContent = b ? "Generating…" : "✉ Generate email";
             if (id === "tlRegen") el.textContent = b ? "Generating…" : "↻ Regenerate";
         });
     }

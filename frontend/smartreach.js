@@ -85,7 +85,7 @@
                 <input type="file" id="srFile" accept=".csv,.xlsx,.xls,.txt" hidden>
                 <div class="sr-drop-ico" aria-hidden="true">⬆</div>
                 <strong>Drop a CSV, XLSX or XLS file here, or click to choose</strong>
-                <span>Up to 500 recipients · first row must be column names · only the Email column is required</span>
+                <span>Up to 100 recipients · first row must be column names · only the Email column is required</span>
                 <table class="sr-sample"><tr><th>Name</th><th>Email</th><th>Company</th><th>Position</th></tr>
                 <tr><td>Rahul</td><td>rahul@gmail.com</td><td>Infosys</td><td>HR Manager</td></tr></table></div>
             ${S.parsed ? `<p class="sr-note ok">Using <strong>${esc(S.fileName)}</strong> (${S.parsed.total_rows} rows). Choose a different file above to replace it, or
@@ -117,7 +117,7 @@
         try {
             const d = await post("/api/smartreach/parse", { filename: file.name, content_base64: await toBase64(file) });
             S.parsed = d; S.fileName = file.name; S.mapping = { ...d.suggested_mapping }; S.custom = new Set(); S.dirty = true;
-            if (d.truncated) toast(`Only the first 500 of ${d.total_rows} rows will be used.`, "info");
+            if (d.truncated) toast(`Only the first 100 of ${d.total_rows} rows will be used.`, "info");
             S.stage = 2; render();
         } catch (e) { toast(e.message, "error"); drop.classList.remove("loading"); }
     }

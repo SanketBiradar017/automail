@@ -3470,7 +3470,7 @@ label.sr-check { flex-direction: row; align-items: center; gap: 8px; font-weight
 .sr-form label.sr-check, .sr-panel label.sr-check { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; font-weight: 500; }
 .sr-panel .sr-check input { width: auto; }
 .sr-box label { gap: 6px; }
-[data-theme="dark"] .sr-new, [data-theme="dark"] .sr-head h2 em, [data-theme="dark"] .sr-steps li.current span { color: #1b1816; }
+[data-theme="dark"] .sr-new, [data-theme="dark"] .feature-new, [data-theme="dark"] .sr-head h2 em, [data-theme="dark"] .sr-steps li.current span { color: #1b1816; }
 
 /* ===== Inbox Analysis ===== */
 .ia-note { font-size: 12.5px; color: var(--text-muted); }
@@ -3593,3 +3593,20 @@ body.sr-modal-open { overflow: hidden; }
 .sr-att-list:empty { display: none; }
 .sr-att-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 6px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-soft); }
 .sr-att-list small { color: var(--text-muted); margin-left: 6px; }
+.feature-new { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; vertical-align: middle; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: #fff; }
+
+/* Home: paper-plane animation to the left of the closing call to action. It starts about 1.5 cm from the box's left edge and
+   flies towards the heading, ending a short gap before it. The heading stays centred. */
+.home-final { position: relative; overflow: hidden; }
+.home-final .hf-plane { padding: 0; margin: 0 auto 8px; }
+.home-final .hf-plane .ml-stage { width: 200px; }
+.home-final .hf-plane .ml-plane { offset-path: path("M10 96 C 55 8, 120 136, 190 28"); }
+@media (min-width: 1100px) {
+    .home-final { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+    .home-final .hf-plane { grid-column: 1; grid-row: 1; justify-self: start; margin: 0 0 0 23px; }
+    .home-final .hf-copy { grid-column: 2; grid-row: 1; }
+}
+
+/* Header brand: logo and name 21% larger */
+header a.logo { font-size: 23px; gap: 12px; }
+header a.logo .logo-mark-img { width: 29px; height: 29px; }

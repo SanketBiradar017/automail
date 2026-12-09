@@ -23,7 +23,10 @@
 
     document.addEventListener("click", (e) => {
         const el = e.target.closest("[data-goto]");
-        if (el && typeof switchTab === "function") switchTab(el.dataset.goto);
+        if (el && typeof switchTab === "function") {
+            switchTab(el.dataset.goto);
+            if (el.dataset.mode) document.querySelector(`#bulkModeTabs [data-mode="${el.dataset.mode}"]`)?.click();
+        }
     });
 
 
@@ -97,4 +100,28 @@
         const tab = location.hash.slice(1);
         if (tab && document.querySelector(`.nav-btn[data-tab="${tab}"]`)) switchTab(tab);
     });
+})();
+
+/* ---------- Closing CTA: the paper plane's path ends ~1.5 cm before the heading, whatever the screen width ---------- */
+(function () {
+    const box = document.querySelector(".home-final");
+    if (!box) return;
+    const GAP = 57;                     // ~1.5 cm
+    function fit() {
+        const plane = box.querySelector(".hf-plane"), stage = plane && plane.querySelector(".ml-stage"), h2 = box.querySelector(".hf-copy h2");
+        if (!stage || !h2 || getComputedStyle(plane).position === "absolute") return;
+        const side = h2.getBoundingClientRect().left - stage.getBoundingClientRect().left;
+        if (side <= 0 || stage.offsetWidth === 0) return;
+        // wide layout only (the animation sits beside the heading); otherwise keep the default stacked size
+        const beside = plane.getBoundingClientRect().bottom <= h2.getBoundingClientRect().bottom + 40 && side > 120;
+        const d = beside ? Math.max(120, Math.min(side - GAP - 10, 420)) : 180;
+        const path = `M10 96 C ${10 + d * .27} 8, ${10 + d * .62} 136, ${10 + d} 28`;
+        stage.style.width = (d + 20) + "px";
+        const svg = stage.querySelector(".ml-trail");
+        svg.setAttribute("viewBox", `0 0 ${d + 20} 120`);
+        svg.querySelector("path").setAttribute("d", path);
+        stage.querySelector(".ml-plane").style.offsetPath = `path("${path}")`;
+    }
+    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(box); else window.addEventListener("resize", fit);
+    fit();
 })();

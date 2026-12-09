@@ -12,7 +12,7 @@ from datetime import date, datetime
 from typing import Dict, List, Optional, Tuple
 
 MAX_FILE_BYTES = 5 * 1024 * 1024
-MAX_ROWS = 500                      # same cap as the standard bulk send
+MAX_ROWS = 100                      # Smart Send writes one email per person, so the cap is lower than standard bulk
 EMAIL_REGEX = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 TONES = ("professional", "friendly", "formal", "persuasive")
 LENGTHS = {"short": "about 60-90 words", "medium": "about 110-160 words", "detailed": "about 180-250 words"}

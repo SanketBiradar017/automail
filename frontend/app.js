@@ -512,7 +512,7 @@ async function generateEmail(opts) {
 
     const button = document.getElementById(regenerate ? "regenBtn" : "generateBtn");
     setButtonLoading(button, true, regenerate ? "Rewriting…" : "Generating… this can take up to a minute",
-                     regenerate ? "↻ Regenerate" : "✦ Generate Email");
+                     regenerate ? "↻ Regenerate" : "✉ Generate Email");
 
 
     try {
@@ -570,7 +570,7 @@ async function generateEmail(opts) {
 
     } finally {
 
-        setButtonLoading(button, false, regenerate ? "Rewriting…" : "Generating...", regenerate ? "↻ Regenerate" : "✦ Generate Email");
+        setButtonLoading(button, false, regenerate ? "Rewriting…" : "Generating...", regenerate ? "↻ Regenerate" : "✉ Generate Email");
     }
 }
 
@@ -1010,7 +1010,7 @@ async function generateBulkEmail() {
     }
 
     const button = document.getElementById("bulkGenerateBtn");
-    setButtonLoading(button, true, "Generating...", "✦ Generate with AI");
+    setButtonLoading(button, true, "Generating...", "✉ Generate with AI");
 
     try {
         const response = await fetch("/api/email/generate", {
@@ -1037,7 +1037,7 @@ async function generateBulkEmail() {
         console.error("Generate bulk email error:", error);
         toast(error.message, "error");
     } finally {
-        setButtonLoading(button, false, "Generating...", "✦ Generate with AI");
+        setButtonLoading(button, false, "Generating...", "✉ Generate with AI");
     }
 }
 
@@ -1517,7 +1517,7 @@ async function generateScheduleEmail() {
     }
 
     const button = document.getElementById("scheduleGenerateBtn");
-    setButtonLoading(button, true, "Generating...", "✦ Generate with AI");
+    setButtonLoading(button, true, "Generating...", "✉ Generate with AI");
 
     try {
         const response = await fetch("/api/email/generate", {
@@ -1544,7 +1544,7 @@ async function generateScheduleEmail() {
         console.error("Generate schedule email error:", error);
         toast(error.message, "error");
     } finally {
-        setButtonLoading(button, false, "Generating...", "✦ Generate with AI");
+        setButtonLoading(button, false, "Generating...", "✉ Generate with AI");
     }
 }
 
@@ -2533,7 +2533,7 @@ async function generateSubject() {
 window.generateSubject = generateSubject;
 
 
-/* ✦ Generate body: writes the email body from the subject (context optional) */
+/* ✉ Generate body: writes the email body from the subject (context optional) */
 async function generateBodyFromSubject() {
     const btn = document.getElementById("subjectAiBtn");
     if (!document.getElementById("subject").value.trim()) {
