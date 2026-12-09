@@ -38,6 +38,18 @@ def start_scheduler():
         max_instances=1
     )
 
+    # Follow-ups whose job was lost (server was down at their run time) are re-armed at startup
+    # and re-checked every 5 minutes.
+    from backend.followup_service import recover_followups
+    recover_followups()
+    scheduler.add_job(
+        recover_followups,
+        trigger=IntervalTrigger(minutes=5),
+        id="followup-recovery",
+        replace_existing=True,
+        max_instances=1
+    )
+
 
 def shutdown_scheduler():
     if scheduler.running:

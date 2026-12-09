@@ -3197,3 +3197,135 @@ img, svg, video, canvas { max-width: 100%; }
 :root:not([data-theme="light"]) .view-toggle-btn.active { font-weight: 700; }
 :root:not([data-theme="light"]) button.loading::after,
 :root:not([data-theme="light"]) .btn-spinner { border-top-color: #1d1811; }
+
+
+/* AI subject suggestion */
+.subject-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0 8px; }
+.subject-row label { margin: 0; }
+.subject-ai-btn { padding: 3px 10px; min-height: 0; border-radius: 20px; background: var(--accent-soft); color: var(--accent-text);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); font-size: 12px; font-weight: 600; cursor: pointer; }
+.subject-ai-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, transparent); transform: none; }
+.subject-ai-btn:disabled { opacity: .7; cursor: default; }
+.subject-ai-btn.busy { animation: subj-pulse 1.1s ease-in-out infinite; }
+@keyframes subj-pulse { 50% { opacity: .5; } }
+.subject-flash { animation: subj-flash 1.4s ease-out; }
+@keyframes subj-flash { 0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .subject-ai-btn.busy, .subject-flash { animation: none; } }
+
+/* Footer always sits at the bottom of the window, even on short pages */
+body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+body > main { flex: 1 0 auto; }
+body > footer { margin-top: auto; flex-shrink: 0; padding: 22px 16px; }
+body > footer a { color: var(--text-muted); text-decoration-color: color-mix(in srgb, var(--text-muted) 40%, transparent); text-underline-offset: 3px; }
+body > footer a:hover { color: var(--text); }
+
+
+/* Back button inside the mail reading pane */
+.ib-back { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 0; border-radius: 20px; font-size: 12.5px; font-weight: 600;
+    background: transparent; color: var(--text-muted); border: 1px solid var(--border); cursor: pointer; }
+.ib-back:hover { color: var(--text); background: var(--hover); transform: none; }
+.ib-backrow { margin-bottom: 12px; }
+.ib-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; text-align: left; padding: 14px 16px; }
+
+/* Desktop: list and reading pane scroll independently (Gmail-style) */
+@media (min-width: 981px) {
+    .rp-layout { height: calc(100dvh - var(--header-h, 75px) - 210px); min-height: 440px; align-items: stretch; }
+    .rp-inbox { min-height: 0; overflow: hidden; }
+    .rp-inbox > .rp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+    .rp-detail { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+    .rp-inbox > .rp-list, .rp-detail { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
+
+
+/* Phones & tablets: tapping a message opens it full-screen in place of the list */
+@media (max-width: 980px) {
+    .rp-layout { grid-template-columns: 1fr; }
+    .rp-layout:not(.reading) > .rp-detail { display: none; }
+    .rp-layout.reading > .rp-inbox { display: none; }
+}
+
+/* Attachment rows: name, View, remove */
+.attachment-item { gap: 10px; }
+.attachment-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-view { padding: 2px 10px; min-height: 0; border-radius: 20px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    background: var(--accent-soft); color: var(--accent-text); border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
+.attachment-view:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); transform: none; }
+.attachment-remove { flex: none; }
+
+
+/* In-app attachment viewer */
+.att-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 20px;
+    background: rgba(20, 17, 12, .55); backdrop-filter: blur(3px); }
+.att-modal { width: min(1120px, 100%); height: min(90vh, 900px); display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+.att-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border-soft); }
+.att-title { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
+.att-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.att-title span { flex: none; font-size: 12px; color: var(--text-faint); }
+.att-cancel { flex: none; padding: 7px 18px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    background: var(--surface-4); color: var(--text); border: 1px solid var(--border); cursor: pointer; }
+.att-cancel:hover { background: var(--surface-5); transform: none; }
+.att-body { flex: 1; min-height: 0; overflow: auto; display: grid; background: var(--surface-alt); }
+.att-body img { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; }
+.att-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.att-body pre { margin: 0; padding: 16px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.att-none { margin: auto; text-align: center; display: grid; gap: 14px; color: var(--text-muted); }
+@media (max-width: 600px) { .att-overlay { padding: 0; } .att-modal { width: 100%; height: 100dvh; border-radius: 0; } }
+
+/* Dark theme: higher-contrast text so labels, hints and placeholders are easy to read */
+:root:not([data-theme="light"]) {
+    --text: #faf6ee;
+    --text-soft: #e8e2d5;
+    --text-muted: #cfc8b8;
+    --text-faint: #aca594;
+    --border: #453f35;
+    --border-strong: #57503f;
+}
+:root:not([data-theme="light"]) label { color: var(--text-soft); font-weight: 600; }
+:root:not([data-theme="light"]) input::placeholder,
+:root:not([data-theme="light"]) textarea::placeholder { color: #9d9684; opacity: 1; }
+:root:not([data-theme="light"]) input,
+:root:not([data-theme="light"]) textarea,
+:root:not([data-theme="light"]) select { color: var(--text); background: #2b2720; border-color: var(--border); }
+:root:not([data-theme="light"]) input:focus,
+:root:not([data-theme="light"]) textarea:focus,
+:root:not([data-theme="light"]) select:focus { border-color: #8b826c; }
+:root:not([data-theme="light"]) .subtitle,
+:root:not([data-theme="light"]) .field-hint,
+:root:not([data-theme="light"]) .optional-tag,
+:root:not([data-theme="light"]) .char-counter { color: var(--text-faint); }
+:root:not([data-theme="light"]) .optional-tag { font-weight: 500; }
+:root:not([data-theme="light"]) .file-label { color: var(--text-muted); }
+:root:not([data-theme="light"]) .bulk-tab-btn,
+:root:not([data-theme="light"]) .status-tab-btn:not(.active) { color: var(--text-muted); }
+:root:not([data-theme="light"]) .bulk-tab-btn.active { color: var(--text); }
+
+/* Dark theme: a little brighter still */
+:root:not([data-theme="light"]) {
+    --text: #fffcf5;
+    --text-soft: #f2ede1;
+    --text-muted: #ddd6c6;
+    --text-faint: #c2bba9;
+}
+:root:not([data-theme="light"]) input::placeholder,
+:root:not([data-theme="light"]) textarea::placeholder { color: #b8b19e; }
+:root:not([data-theme="light"]) .nav-btn { color: #f2ede1; }
+:root:not([data-theme="light"]) .nav-btn .nav-ico { color: #d6cfbd; }
+:root:not([data-theme="light"]) body > footer,
+:root:not([data-theme="light"]) body > footer a { color: #c2bba9; }
+:root:not([data-theme="light"]) .status span#senderText { color: #d6cfbd; }
+
+/* Dark theme: brighter again */
+:root:not([data-theme="light"]) {
+    --text: #ffffff;
+    --text-soft: #fbf8f0;
+    --text-muted: #ece6d8;
+    --text-faint: #d3ccba;
+}
+:root:not([data-theme="light"]) input::placeholder,
+:root:not([data-theme="light"]) textarea::placeholder { color: #cdc6b3; }
+:root:not([data-theme="light"]) .nav-btn { color: #fbf8f0; }
+:root:not([data-theme="light"]) .nav-btn .nav-ico { color: #ece6d8; }
+:root:not([data-theme="light"]) body > footer,
+:root:not([data-theme="light"]) body > footer a { color: #d3ccba; }
+:root:not([data-theme="light"]) .status span#senderText { color: #ece6d8; }

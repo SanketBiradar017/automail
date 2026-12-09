@@ -25,9 +25,36 @@ def register_followup_job(seq: FollowUpSequence) -> str:
         args=[seq.id],
         id=job_id,
         replace_existing=True,
-        max_instances=1
+        max_instances=1,
+        misfire_grace_time=None      # run late rather than silently dropping (e.g. server was off)
     )
     return job_id
+
+
+def recover_followups() -> int:
+    """Re-creates the scheduler job of any follow-up that is still 'waiting'/'due' but has no job.
+    Jobs vanish when the server was down past their run time (APScheduler drops misfired
+    one-shot jobs), which left follow-ups showing 'Waiting' forever. Overdue ones run within seconds."""
+    now = datetime.utcnow()
+    recovered = 0
+    db = SessionLocal()
+    try:
+        rows = db.query(FollowUpSequence).filter(FollowUpSequence.status.in_(["waiting", "due"])).all()
+        for seq in rows:
+            if scheduler.get_job(f"followup-{seq.id}") is not None:
+                continue
+            if not seq.next_action_at or seq.next_action_at < now:
+                seq.next_action_at = now + timedelta(seconds=10)
+            seq.job_id = register_followup_job(seq)
+            recovered += 1
+        if recovered:
+            db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"[followups] recovery failed: {exc}")
+    finally:
+        db.close()
+    return recovered
 
 
 def cancel_followup_job(job_id: str):

@@ -25,7 +25,7 @@
 
     <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/final/favicon-32.png">
     <link rel="apple-touch-icon" href="/static/brand/final/favicon-192.png">
-    <link rel="stylesheet" href="/static/style.css?v=82">
+    <link rel="stylesheet" href="/static/style.css?v=95">
 
 </head>
 
@@ -248,7 +248,10 @@
                     autocomplete="off"
                 >
 
-                <label for="subject">Subject</label>
+                <div class="subject-row">
+                    <label for="subject">Subject</label>
+                    <button type="button" class="subject-ai-btn" id="subjectAiBtn" onclick="generateBodyFromSubject()" title="Write the email body with AI from this subject">✦ Generate body</button>
+                </div>
 
                 <input
                     id="subject"
@@ -259,15 +262,34 @@
 
 
                 <label for="context">
-                    Additional Context
+                    Body
                     <span class="char-counter" id="contextCounter">0 / 600</span>
                 </label>
 
                 <textarea
                     id="context"
-                    placeholder="Explain what you want to communicate..."
+                    placeholder="Write or describe the email body (optional) — leave empty and AI writes it from the subject"
                     maxlength="600"
                 ></textarea>
+
+
+                <label for="composeFormAttachmentsInput">
+                    Attachments <span class="optional-tag">(optional)</span>
+                </label>
+
+                <div class="file-input-wrapper">
+                    <input
+                        id="composeFormAttachmentsInput"
+                        type="file"
+                        multiple
+                        onchange="handleAttachmentsChange(this)"
+                    >
+                    <label for="composeFormAttachmentsInput" class="file-label">
+                        📎 Attach files
+                    </label>
+                </div>
+
+                <div id="composeFormAttachmentsList" class="attachments-list"></div>
 
 
                 <button
@@ -295,10 +317,6 @@
                             Your generated email
                         </p>
                     </div>
-
-                    <span class="ai-badge">
-                        GEMINI
-                    </span>
 
                 </div>
 
@@ -393,6 +411,16 @@
                         disabled
                     >
                         Copy
+                    </button>
+
+                    <button
+                        id="regenBtn"
+                        class="secondary"
+                        type="button"
+                        onclick="generateEmail({ regenerate: true })"
+                        title="Write a different version of this email"
+                    >
+                        <span class="btn-label">↻ Regenerate</span>
                     </button>
 
                     <button
@@ -1056,7 +1084,7 @@
     <footer>
 
         <p>
-            AutoMail AI · Built with FastAPI + Gemini + Gmail API · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="#" onclick="deleteMyData();return false;">Delete my data</a>
+            AutoMail AI · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="#" onclick="deleteMyData();return false;">Delete my data</a>
         </p>
 
     </footer>
@@ -1068,14 +1096,14 @@
     <script src="/static/session.js?v=2"></script>
     <script src="/static/avatars.js?v=1"></script>
     <script src="/static/ticks.js?v=3"></script>
-    <script src="/static/app.js?v=36"></script>
+    <script src="/static/app.js?v=47"></script>
     <script src="/static/account.js?v=3"></script>
     <script src="/static/home.js?v=2"></script>
     <script src="/static/globe.js?v=6"></script>
     <script src="/static/analytics.js?v=17"></script>
     <script src="/static/engagement.js?v=3"></script>
-    <script src="/static/replies.js?v=6"></script>
-    <script src="/static/inbox.js?v=6"></script>
+    <script src="/static/replies.js?v=9"></script>
+    <script src="/static/inbox.js?v=9"></script>
     <script src="/static/templates.js?v=2"></script>
 
 </body>

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from googleapiclient.errors import HttpError
 
 from backend.tenancy import scoped
-from backend.gemini_service import generate_email
+from backend.gemini_service import generate_email, generate_subject
+from backend.gmail_inbox import lookup_display_name
 from backend.gmail_sender import send_email, send_bulk_emails
 from backend.gmail_auth import (
     get_connected_email,
@@ -70,7 +71,8 @@ class EmailGenerateRequest(BaseModel):
     recipient: str
     recipient_name: Optional[str] = ""
     subject: str
-    context: str
+    context: Optional[str] = ""
+    previous: Optional[str] = ""      # earlier draft, sent by "Regenerate" so the new one differs
 
     _validate_recipient = field_validator("recipient")(_validate_recipient)
 
@@ -135,11 +137,16 @@ def _pixel_url(email_record):
 @router.post("/generate")
 def generate(request: EmailGenerateRequest):
 
+    # No name typed: use the name this person has in the user's own mailbox (needs read access).
+    resolved_name = (request.recipient_name or "").strip() or lookup_display_name(request.recipient)
+
     try:
         email_body = generate_email(
-            recipient_name=request.recipient_name,
+            recipient_name=resolved_name,
             subject=request.subject,
-            context=request.context
+            context=(request.context or "").strip(),
+            previous=request.previous or "",
+            recipient_email=request.recipient,
         )
 
     except Exception as exc:
@@ -156,8 +163,32 @@ def generate(request: EmailGenerateRequest):
 
     return {
         "success": True,
-        "email": email_body
+        "email": email_body,
+        "recipient_name": resolved_name
     }
+
+
+class SubjectSuggestRequest(BaseModel):
+    context: Optional[str] = ""
+    body: Optional[str] = ""
+    recipient_name: Optional[str] = ""
+
+
+@router.post("/suggest-subject")
+def suggest_subject(request: SubjectSuggestRequest):
+    """AI subject line from the email body and/or context. The client lets the user edit it."""
+    if not (request.context or "").strip() and not (request.body or "").strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Add some context or generate the email first, then ask for a subject."
+        )
+    try:
+        subject = generate_subject(request.context or "", request.body or "", request.recipient_name or "")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Gemini subject generation failed: {exc}")
+    if not subject:
+        raise HTTPException(status_code=502, detail="Gemini returned an empty subject.")
+    return {"success": True, "subject": subject}
 
 
 @router.post("/send")

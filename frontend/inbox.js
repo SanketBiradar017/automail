@@ -7,6 +7,9 @@ function createMailbox(P, cfg) {
     const state = { folder: cfg.folder, threadId: null, next: null, reqId: 0,
         f: { when: "any", after: "", before: "", att: false, unread: false, addr: "" } };
 
+    const BACK = (act, label) => `<button type="button" class="ib-back" data-act="${act}">← ${label}</button>`;
+    const EMPTY = () => `<div class="an-empty ib-empty">${BACK("page", "Back")}<span>Select a message to read it.</span></div>`;
+
     function utc(s) { return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z"); }
     function when(s) { return s ? utc(s).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : ""; }
     function firstAddr(v) { return (v || "").split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)[0].trim(); }
@@ -34,23 +37,51 @@ function createMailbox(P, cfg) {
             </button>`;
     }
 
+    function params() {
+        const p = new URLSearchParams({ folder: state.folder, limit: 20 });
+        const q = $(P + "Search").value.trim();
+        if (q) p.set("q", q);
+        const f = state.f;
+        if (f.when !== "any") p.set("when", f.when);
+        if (f.when === "custom") { if (f.after) p.set("after", f.after); if (f.before) p.set("before", f.before); }
+        if (f.att) p.set("has_attachment", "true");
+        if (f.unread) p.set("unread", "true");
+        if (f.addr) p.set("addr", f.addr);
+        return p;
+    }
+    const sigOf = (threads) => threads.map(t => [t.thread_id, t.unread, t.starred, t.message_count, t.last_at].join("|")).join(";");
+
+    /* Quiet background refresh: no spinner, keeps scroll/selection, never touches an open message,
+       and is skipped when the user has paged further ("Load more") or is typing in the search box. */
+    async function refresh() {
+        const list = $(P + "List");
+        if (state.pages > 1 || document.activeElement === $(P + "Search")) return;
+        try {
+            const p = params();
+            const data = await api(`/api/inbox?${p}`);
+            const sig = sigOf(data.threads);
+            if (sig === state.sig || !data.threads.length) return;
+            const top = list.scrollTop;
+            state.next = data.next_page_token;
+            state.sig = sig;
+            list.innerHTML = data.threads.map(itemHtml).join("")
+                + (state.next ? '<button type="button" class="secondary ib-more">Load more</button>' : "");
+            if (state.threadId) list.querySelectorAll(".rp-item").forEach(b => b.classList.toggle("active", b.dataset.id === state.threadId));
+            list.scrollTop = top;
+        } catch (e) { /* silent; next tick retries */ }
+    }
+
     async function load(append = false) {
         const list = $(P + "List");
-        if (!append) { list.innerHTML = window.mailLoader("Fetching your emails…"); state.next = null; }
+        if (!append) { list.innerHTML = window.mailLoader("Fetching your emails…"); state.next = null; state.pages = 1; }
+        else state.pages = (state.pages || 1) + 1;
         const my = ++state.reqId;
         try {
-            const p = new URLSearchParams({ folder: state.folder, limit: 20 });
-            const q = $(P + "Search").value.trim();
-            if (q) p.set("q", q);
-            const f = state.f;
-            if (f.when !== "any") p.set("when", f.when);
-            if (f.when === "custom") { if (f.after) p.set("after", f.after); if (f.before) p.set("before", f.before); }
-            if (f.att) p.set("has_attachment", "true");
-            if (f.unread) p.set("unread", "true");
-            if (f.addr) p.set("addr", f.addr);
+            const p = params();
             if (append && state.next) p.set("page_token", state.next);
             const data = await api(`/api/inbox?${p}`);
             if (my !== state.reqId) return;
+            if (!append) state.sig = sigOf(data.threads);
             state.next = data.next_page_token;
             list.querySelector(".ib-more")?.remove();
             if (!append) list.innerHTML = "";
@@ -67,7 +98,8 @@ function createMailbox(P, cfg) {
         state.threadId = id;
         document.querySelectorAll("#" + P + "List .rp-item").forEach(b => b.classList.toggle("active", b.dataset.id === id));
         const box = $(P + "Detail");
-        box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        box.closest(".rp-layout").classList.add("reading");     // phones: reader replaces the list
+        window.scrollTo({ top: 0 });
         box.innerHTML = window.mailLoader("Opening message…");
         try {
             const { thread, reply_to } = await api(`/api/replies/thread/${encodeURIComponent(id)}`);
@@ -86,6 +118,7 @@ function createMailbox(P, cfg) {
                     ${m.attachments.length ? `<div class="ib-att">${m.attachments.map(a => `<span class="tag mute">📎 ${esc(a)}</span>`).join("")}</div>` : ""}
                 </article>`).join("");
             box.innerHTML = `
+                <div class="ib-backrow">${BACK("list", "Back")}</div>
                 <div class="ib-head">
                     <h3 class="rp-title">${esc(thread.subject)}</h3>
                     ${reply_to ? `<button type="button" class="send" id="${P}ReplyAI">💬 Reply with AI</button>` : ""}
@@ -216,7 +249,25 @@ function createMailbox(P, cfg) {
         });
     });
 
-    return { load };
+    // Back button inside the reading pane: from an open message -> back to the list;
+    // from the empty pane -> back to the previous page.
+    $(P + "Detail").addEventListener("click", (e) => {
+        const b = e.target.closest(".ib-back");
+        if (!b) return;
+        if (b.dataset.act === "list") {
+            ++state.reqId;
+            state.threadId = null;
+            document.querySelectorAll("#" + P + "List .rp-item").forEach(x => x.classList.remove("active"));
+            $(P + "Detail").innerHTML = EMPTY();
+            $(P + "Detail").closest(".rp-layout").classList.remove("reading");
+            window.scrollTo({ top: 0 });
+        } else {
+            goBack();
+        }
+    });
+    $(P + "Detail").innerHTML = EMPTY();
+
+    return { load, refresh };
 }
 
 (function () {
@@ -224,4 +275,6 @@ function createMailbox(P, cfg) {
     const sent = createMailbox("sn", { folder: "sent", addr: "To" });
     window.loadInbox = () => inbox.load(false);
     window.loadSent = () => sent.load(false);
+    window.refreshInbox = () => inbox.refresh();
+    window.refreshSent = () => sent.refresh();
 })();

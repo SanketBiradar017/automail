@@ -238,7 +238,7 @@ function toggleCcBcc() {
 /* ---------- Attachments ---------- */
 
 const ATTACHMENT_TARGETS = {
-    compose: { list: () => composeAttachments, inputId: "attachmentsInput", listId: "attachmentsList" },
+    compose: { list: () => composeAttachments, inputId: "attachmentsInput", listId: "attachmentsList", extraListIds: ["composeFormAttachmentsList"] },
     bulk: { list: () => bulkAttachments, inputId: "bulkAttachmentsInput", listId: "bulkAttachmentsList" },
     schedule: { list: () => scheduleAttachments, inputId: "scheduleAttachmentsInput", listId: "scheduleAttachmentsList" }
 };
@@ -247,6 +247,8 @@ const ATTACHMENT_TARGETS = {
 function resetAttachments() {
     composeAttachments = [];
     document.getElementById("attachmentsInput").value = "";
+    const formInput = document.getElementById("composeFormAttachmentsInput");
+    if (formInput) formInput.value = "";
     renderAttachmentsList("compose");
 }
 
@@ -260,24 +262,100 @@ function resetBulkAttachments() {
 
 function renderAttachmentsList(target) {
     const cfg = ATTACHMENT_TARGETS[target];
-    const list = document.getElementById(cfg.listId);
     const items = cfg.list();
 
-    list.innerHTML = items.map((att, i) => `
+    const html = items.map((att, i) => `
         <div class="attachment-item">
             <span class="attachment-name">📄 ${escapeHtml(att.filename)}</span>
-            <button type="button" class="attachment-remove" onclick="removeAttachment('${target}', ${i})">✕</button>
+            <button type="button" class="attachment-view" onclick="viewAttachment('${target}', ${i})">View</button>
+            <button type="button" class="attachment-remove" onclick="removeAttachment('${target}', ${i})" aria-label="Remove">✕</button>
         </div>
     `).join("");
+
+    // The compose attachments are shown on both the form and the preview screen.
+    [cfg.listId, ...(cfg.extraListIds || [])].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerHTML = html;
+    });
 }
 
 
-function removeAttachment(target, index) {
-    if (target === "compose") {
-        composeAttachments.splice(index, 1);
+/* View a picked file inside the app (modal). Nothing is opened in a new browser tab.
+   Images and PDFs are shown directly; text-like files (including HTML/SVG) are shown as plain
+   text, never rendered, so a file can't run script in this page. Other types offer a download. */
+const TEXT_TYPE = /^(text\/|application\/(json|xml|javascript|x-yaml|sql)|image\/svg\+xml)/i;
+const IMAGE_TYPE = /^image\/(png|jpe?g|gif|webp|bmp)$/i;
+let attViewUrl = null;
+
+function closeAttachmentViewer() {
+    const ov = document.getElementById("attViewOverlay");
+    if (ov) ov.remove();
+    if (attViewUrl) { URL.revokeObjectURL(attViewUrl); attViewUrl = null; }
+    document.removeEventListener("keydown", attViewKey);
+}
+
+function attViewKey(e) { if (e.key === "Escape") closeAttachmentViewer(); }
+
+function viewAttachment(target, index) {
+    const att = ATTACHMENT_TARGETS[target].list()[index];
+    if (!att) return;
+    closeAttachmentViewer();
+
+    const mime = (att.mime_type || "").toLowerCase();
+    const bytes = Uint8Array.from(atob(att.contentBase64), c => c.charCodeAt(0));
+    const size = bytes.length < 1024 ? bytes.length + " B" : bytes.length < 1048576 ? (bytes.length / 1024).toFixed(1) + " KB" : (bytes.length / 1048576).toFixed(1) + " MB";
+
+    const ov = document.createElement("div");
+    ov.id = "attViewOverlay";
+    ov.className = "att-overlay";
+    ov.innerHTML = `
+        <div class="att-modal" role="dialog" aria-modal="true" aria-label="Attachment preview">
+            <div class="att-head">
+                <div class="att-title"><strong></strong><span>${size}</span></div>
+                <button type="button" class="att-cancel" id="attViewClose">Cancel</button>
+            </div>
+            <div class="att-body" id="attViewBody"></div>
+        </div>`;
+    ov.querySelector(".att-title strong").textContent = att.filename;
+    document.body.appendChild(ov);
+
+    const body = ov.querySelector("#attViewBody");
+    if (IMAGE_TYPE.test(mime)) {
+        attViewUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        const img = document.createElement("img");
+        img.src = attViewUrl; img.alt = att.filename;
+        body.appendChild(img);
+    } else if (mime === "application/pdf") {
+        attViewUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        const frame = document.createElement("iframe");
+        frame.src = attViewUrl; frame.title = att.filename;
+        body.appendChild(frame);
+    } else if (TEXT_TYPE.test(mime) || /\.(txt|csv|md|json|xml|html?|svg|log)$/i.test(att.filename)) {
+        const pre = document.createElement("pre");
+        pre.textContent = new TextDecoder().decode(bytes.slice(0, 200000)) + (bytes.length > 200000 ? "\n\n… (preview truncated)" : "");
+        body.appendChild(pre);
     } else {
-        bulkAttachments.splice(index, 1);
+        body.innerHTML = '<div class="att-none"><p>This file type can\'t be previewed here.</p><button type="button" class="secondary" id="attViewDl">Download</button></div>';
+        body.querySelector("#attViewDl").onclick = () => {
+            const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+            const link = document.createElement("a");
+            link.href = url; link.download = att.filename;
+            document.body.appendChild(link); link.click(); link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+        };
     }
+
+    ov.querySelector("#attViewClose").onclick = closeAttachmentViewer;
+    ov.addEventListener("mousedown", (e) => { if (e.target === ov) closeAttachmentViewer(); });
+    document.addEventListener("keydown", attViewKey);
+    ov.querySelector("#attViewClose").focus();
+}
+window.viewAttachment = viewAttachment;
+window.closeAttachmentViewer = closeAttachmentViewer;
+
+
+function removeAttachment(target, index) {
+    ATTACHMENT_TARGETS[target].list().splice(index, 1);
     renderAttachmentsList(target);
 }
 
@@ -296,8 +374,8 @@ function fileToBase64(file) {
 }
 
 
-async function handleAttachmentsChange() {
-    const input = document.getElementById("attachmentsInput");
+async function handleAttachmentsChange(inputEl) {
+    const input = inputEl || document.getElementById("attachmentsInput");
     const files = Array.from(input.files || []);
 
     for (const file of files) {
@@ -407,15 +485,16 @@ function updateContextCounter() {
 
 /* ---------- Generate ---------- */
 
-async function generateEmail() {
+async function generateEmail(opts) {
 
+    const regenerate = !!(opts && opts.regenerate);
     const recipient = document.getElementById("recipient").value.trim();
     const recipientName = document.getElementById("recipientName").value.trim();
     const subject = document.getElementById("subject").value.trim();
     const context = document.getElementById("context").value.trim();
 
-    if (!recipient || !subject || !context) {
-        toast("Please fill in all required fields.", "error");
+    if (!recipient || !subject) {
+        toast("Please enter the recipient email and a subject.", "error");
         return;
     }
 
@@ -424,8 +503,15 @@ async function generateEmail() {
         return;
     }
 
-    const button = document.getElementById("generateBtn");
-    setButtonLoading(button, true, "Generating… this can take up to a minute", "✦ Generate Email");
+    const previousDraft = regenerate ? document.getElementById("emailPreview").value.trim() : "";
+    if (regenerate && previousDraft && previousDraft !== (generatedEmail || "").trim()
+        && !confirm("You edited this email. Replace your edits with a new version?")) {
+        return;
+    }
+
+    const button = document.getElementById(regenerate ? "regenBtn" : "generateBtn");
+    setButtonLoading(button, true, regenerate ? "Rewriting…" : "Generating… this can take up to a minute",
+                     regenerate ? "↻ Regenerate" : "✦ Generate Email");
 
 
     try {
@@ -439,7 +525,8 @@ async function generateEmail() {
                     recipient,
                     recipient_name: recipientName,
                     subject,
-                    context
+                    context,
+                    previous: previousDraft
                 })
             }
         );
@@ -451,6 +538,11 @@ async function generateEmail() {
         }
 
         generatedEmail = data.email;
+
+        // Show the name that was used in the greeting (found in your mailbox) if you left it blank.
+        if (data.recipient_name && !document.getElementById("recipientName").value.trim()) {
+            document.getElementById("recipientName").value = data.recipient_name;
+        }
 
         if (!generatedEmail) {
             throw new Error("Backend did not return generated email.");
@@ -467,7 +559,7 @@ async function generateEmail() {
 
         showScreen("preview");
 
-        toast("Email generated. Review or edit it before sending.", "success");
+        toast(regenerate ? "New version ready." : "Email generated. Review or edit it before sending.", "success");
 
 
     } catch (error) {
@@ -477,7 +569,7 @@ async function generateEmail() {
 
     } finally {
 
-        setButtonLoading(button, false, "Generating...", "✦ Generate Email");
+        setButtonLoading(button, false, regenerate ? "Rewriting…" : "Generating...", regenerate ? "↻ Regenerate" : "✦ Generate Email");
     }
 }
 
@@ -2182,11 +2274,14 @@ async function saveFollowupEdit() {
 /* ---------- Auto refresh (silent polling) ---------- */
 
 const AUTO_REFRESH_MS = 7000;
+const MAIL_REFRESH_MS = 30000;      // Inbox / Sent / Reply Assistant
+let lastMailRefresh = 0;
 let autoRefreshTimer = null;
 let autoRefreshBusy = false;
 const autoRefreshSigs = {};
 
 function isOverlayOpen() {
+    if (document.getElementById("attViewOverlay")) return true;
     return ["scheduleFormOverlay", "followupEditOverlay"].some(id => {
         const el = document.getElementById(id);
         return el && el.style.display !== "none";
@@ -2288,6 +2383,12 @@ async function autoRefreshTick() {
         if (active(SCREEN_IDS.history)) await refreshHistorySilently();
         else if (active(SCREEN_IDS.schedule)) await refreshSchedulesSilently();
         else if (active(SCREEN_IDS.followups)) await refreshFollowupsSilently();
+        else if (Date.now() - lastMailRefresh >= MAIL_REFRESH_MS) {
+            // Mailbox screens hit the Gmail API, so they refresh less often than the local lists.
+            if (active(SCREEN_IDS.inbox) && window.refreshInbox) { lastMailRefresh = Date.now(); await window.refreshInbox(); }
+            else if (active(SCREEN_IDS.sent) && window.refreshSent) { lastMailRefresh = Date.now(); await window.refreshSent(); }
+            else if (active(SCREEN_IDS.replies) && window.loadReplyInbox) { lastMailRefresh = Date.now(); await window.loadReplyInbox({ quiet: true }); }
+        }
     } catch (e) {
         // silent; next tick retries
     } finally {
@@ -2380,3 +2481,74 @@ document.addEventListener("DOMContentLoaded", () => {
         el.outerHTML = window.emptyEnvelope(el.dataset.title, el.dataset.desc);
     });
 });
+
+
+/* ---------- AI subject suggestion (review + edit before use) ---------- */
+
+async function generateSubject() {
+    const btn = document.getElementById("subjectAiBtn");
+    const input = document.getElementById("subject");
+    const typedSubject = input.value.trim();
+    const context = document.getElementById("context").value.trim() || typedSubject;   // a rough subject works as a hint
+    const body = document.getElementById("emailPreview").value.trim();
+    const recipientName = document.getElementById("recipientName").value.trim();
+
+    if (!context && !body) {
+        toast("Type a rough subject or some context first, then ask for a subject.", "error");
+        document.getElementById("context").focus();
+        return;
+    }
+
+    const idle = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add("busy");
+    btn.textContent = "Thinking…";
+
+    try {
+        const response = await fetch("/api/email/suggest-subject", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ context, body, recipient_name: recipientName })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(extractErrorMessage(data, "Could not generate a subject."));
+
+        input.value = data.subject;
+        input.classList.remove("subject-flash");
+        void input.offsetWidth;                    // restart the highlight animation
+        input.classList.add("subject-flash");
+        input.focus();
+        input.select();                            // ready to edit or replace
+        toast("Subject suggested. Edit it if you like.", "success");
+    } catch (error) {
+        toast(error.message || "Could not generate a subject.", "error");
+    } finally {
+        btn.disabled = false;
+        btn.classList.remove("busy");
+        btn.textContent = idle;
+    }
+}
+window.generateSubject = generateSubject;
+
+
+/* ✦ Generate body: writes the email body from the subject (context optional) */
+async function generateBodyFromSubject() {
+    const btn = document.getElementById("subjectAiBtn");
+    if (!document.getElementById("subject").value.trim()) {
+        toast("Type a subject first, then I'll write the email body from it.", "error");
+        document.getElementById("subject").focus();
+        return;
+    }
+    const idle = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add("busy");
+    btn.textContent = "Writing…";
+    try {
+        await generateEmail();
+    } finally {
+        btn.disabled = false;
+        btn.classList.remove("busy");
+        btn.textContent = idle;
+    }
+}
+window.generateBodyFromSubject = generateBodyFromSubject;

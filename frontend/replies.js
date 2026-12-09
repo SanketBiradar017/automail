@@ -18,15 +18,21 @@
 
     /* ---------- Inbox ---------- */
 
-    window.loadReplyInbox = async function () {
+    window.loadReplyInbox = async function (opts) {
+        const quiet = !!(opts && opts.quiet);
         const list = $("rpList");
-        list.innerHTML = window.mailLoader("Fetching your emails…");
+        if (quiet && document.activeElement === $("rpSearch")) return;
+        const scrollTop = list.scrollTop;
+        if (!quiet) list.innerHTML = window.mailLoader("Fetching your emails…");
         try {
             const p = new URLSearchParams({ limit: 25 });
             const q = $("rpSearch").value.trim();
             if (q) p.set("q", q);
             if ($("rpNeedsReply").checked) p.set("needs_reply", "true");
             const { threads } = await api(`/api/replies/inbox?${p}`);
+            const sig = threads.map(t => [t.thread_id, t.unread, t.message_count, t.last_at, t.awaiting_my_reply].join("|")).join(";");
+            if (quiet && sig === state.listSig) return;           // nothing new: leave the list alone
+            state.listSig = sig;
             if (!threads.length) { list.innerHTML = '<div class="an-empty">No conversations found.</div>'; return; }
             list.innerHTML = threads.map(t => `
                 <button type="button" class="rp-item ${t.thread_id === state.threadId ? "active" : ""} ${t.unread ? "unread" : ""}" data-id="${esc(t.thread_id)}">
@@ -42,8 +48,9 @@
                         </span>
                     </span>
                 </button>`).join("");
+            if (quiet) list.scrollTop = scrollTop;
         } catch (e) {
-            list.innerHTML = `<div class="an-empty">${esc(e.message)}</div>`;
+            if (!quiet) list.innerHTML = `<div class="an-empty">${esc(e.message)}</div>`;
         }
     };
 
@@ -55,7 +62,8 @@
         state.analysis = null;
         document.querySelectorAll(".rp-item").forEach(b => b.classList.toggle("active", b.dataset.id === id));
         const box = $("rpDetail");
-        box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        box.closest(".rp-layout").classList.add("reading");     // phones: reader replaces the list
+        window.scrollTo({ top: 0 });
         box.innerHTML = window.mailLoader("Opening conversation…");
         try {
             const { thread, reply_to } = await api(`/api/replies/thread/${encodeURIComponent(id)}`);
@@ -79,6 +87,7 @@
             </article>`).join("");
 
         $("rpDetail").innerHTML = `
+            <div class="ib-backrow"><button type="button" class="ib-back" data-act="list">← Back</button></div>
             <h3 class="rp-title">${esc(thread.subject)}</h3>
             <div class="rp-thread">${msgs}</div>
 
@@ -206,7 +215,16 @@
 
         $("rpDetail").addEventListener("click", (e) => {
             const t = e.target;
-            if (t.closest(".rp-more")) {
+            if (t.closest(".ib-back")) {
+                // Back: close the conversation (list on phones, empty pane on desktop)
+                ++state.reqId;
+                state.threadId = null;
+                state.analysis = null;
+                document.querySelectorAll(".rp-item").forEach(b => b.classList.remove("active"));
+                $("rpDetail").innerHTML = '<div class="an-empty">Select a conversation to get started.</div>';
+                $("rpDetail").closest(".rp-layout").classList.remove("reading");
+                window.scrollTo({ top: 0 });
+            } else if (t.closest(".rp-more")) {
                 const btn = t.closest(".rp-more"), body = btn.previousElementSibling;
                 body.classList.toggle("collapsed");
                 btn.textContent = body.classList.contains("collapsed") ? "Show more" : "Show less";
@@ -219,3 +237,4 @@
         });
     });
 })();
+

@@ -74,25 +74,55 @@ def ping() -> dict:
     return {"ok": True}
 
 
+def greeting_name(recipient_name: str, recipient_email: str = "") -> str:
+    """Name for the greeting: the typed name, else a name guessed from an address like
+    jane.doe@x.com ("Jane"). Plain handles like sanket123@x.com are not guessed (-> "there")."""
+    import re
+    name = (recipient_name or "").strip()
+    if name:
+        return name
+    local = (recipient_email or "").split("@")[0]
+    if re.search(r"[._-]", local):
+        token = re.split(r"[._-]+", local)[0]
+        token = re.sub(r"\d+", "", token)
+        if len(token) >= 2 and token.isalpha():
+            return token.capitalize()
+    return "there"
+
+
 def generate_email(
     recipient_name: str,
     subject: str,
-    context: str
+    context: str,
+    previous: str = "",
+    recipient_email: str = "",
 ) -> str:
 
-    recipient_name = (recipient_name or "").strip() or "there"
+    recipient_name = greeting_name(recipient_name, recipient_email)
+    infer = recipient_name == "there" and "@" in (recipient_email or "")
+    previous = (previous or "").strip()[:3000]
+    greeting_rule = (
+        f'Start with "Hi <FirstName>," where FirstName is the recipient\'s real first name if the email address '
+        f'{recipient_email} clearly contains one (for example "sanketbiradar007@gmail.com" -> Sanket, '
+        f'"priya.shah@x.com" -> Priya). If it does not clearly contain a real first name, start with "Hi there,".'
+    ) if infer else f'Start with "Hi {recipient_name},"'
+    variation = (
+        "\nThe sender did not like this earlier version. Write a clearly DIFFERENT version "
+        "(different opening, structure and wording, same purpose and facts):\n" + previous + "\n"
+    ) if previous else ""
+    context = (context or "").strip() or f"(none given - write the email from the subject \"{subject}\" alone)"
 
     prompt = f"""
 You are a professional email writing assistant.
 
 Write a clear, professional, natural email using the information below.
 
-Recipient Name: {recipient_name}
+Recipient Name: {"(unknown)" if infer else recipient_name}
 Subject: {subject}
 Context: {context}
-
+{variation}
 Requirements:
-- Start with "Hi {recipient_name},"
+- {greeting_rule}
 - Write 2-3 concise paragraphs.
 - Include the date/context naturally.
 - End with:
@@ -105,7 +135,7 @@ Sanket
 
 Example format:
 
-Hi {recipient_name},
+Hi {"<FirstName>" if infer else recipient_name},
 
 I am writing to follow up regarding {subject}.
 
@@ -405,3 +435,36 @@ TEMPLATE BODY:
     except Exception:
         # Model ignored the JSON format: use its text as the body.
         return {"subject": subject, "body": raw.strip()}
+
+
+def generate_subject(context: str, body: str = "", recipient_name: str = "") -> str:
+    """Suggests one concise subject line from the email body and/or the user's context."""
+    body = (body or "").strip()[:4000]
+    context = (context or "").strip()[:1500]
+    who = (recipient_name or "").strip()
+
+    prompt = f"""
+You write email subject lines.
+
+Write ONE clear, specific subject line for the email described below.
+
+{"Recipient: " + who if who else ""}
+Context from the sender:
+{context or "(none)"}
+
+Email body:
+{body or "(not written yet - use the context)"}
+
+Requirements:
+- 4 to 9 words, at most 70 characters.
+- Specific and natural, no clickbait, no ALL CAPS, no emojis.
+- Do not wrap it in quotes. Do not add "Subject:" or any explanation.
+- Return ONLY the subject line.
+"""
+    response = _tracked_invoke("subject", prompt)
+    text = response.content if isinstance(response.content, str) else str(response.content)
+    text = (text or "").strip().splitlines()[0] if (text or "").strip() else ""
+    text = text.strip().strip("\"'`").strip()
+    if text.lower().startswith("subject:"):
+        text = text[8:].strip()
+    return text[:150]

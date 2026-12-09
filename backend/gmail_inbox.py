@@ -4,7 +4,7 @@ import html
 import re
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
-from email.utils import parseaddr
+from email.utils import getaddresses, parseaddr
 from typing import Dict, List, Optional
 
 from google.auth.exceptions import RefreshError
@@ -196,3 +196,44 @@ def send_thread_reply(thread: dict, body: str) -> dict:
     except RefreshError as exc:
         raise SenderNotAuthenticatedError(
             f"Gmail account '{sender}' needs to be reconnected: {exc}") from exc
+
+
+_NAME_CACHE: Dict[tuple, str] = {}
+
+
+def lookup_display_name(email_address: str) -> str:
+    """First name of a person, taken from how they appear in the user's own mailbox
+    ("Jane Doe <jane@x.com>"). Needs Gmail read access; returns "" when it is not
+    available or the person is not in the mailbox. Never raises."""
+    addr = (email_address or "").strip().lower()
+    if not addr or "@" not in addr:
+        return ""
+    try:
+        service, me = get_gmail_service(require_read=True)
+        key = (me, addr)
+        if key in _NAME_CACHE:
+            return _NAME_CACHE[key]
+        listing = service.users().messages().list(
+            userId="me", q=f"from:{addr} OR to:{addr} OR cc:{addr}", maxResults=6
+        ).execute()
+        found = ""
+        for m in listing.get("messages", []):
+            msg = service.users().messages().get(
+                userId="me", id=m["id"], format="metadata",
+                metadataHeaders=["From", "To", "Cc"],
+            ).execute()
+            h = _headers(msg.get("payload", {}))
+            pairs = getaddresses([h.get("from", ""), h.get("to", ""), h.get("cc", "")])
+            for display, a in pairs:
+                display = (display or "").strip().strip("\"'")
+                if a.lower() == addr and display and "@" not in display:
+                    # "Doe, Jane" -> Jane ; "Jane Doe" -> Jane
+                    found = display.split(",")[-1].strip().split()[0] if "," in display else display.split()[0]
+                    break
+            if found:
+                break
+        found = found.capitalize() if found.isupper() or found.islower() else found
+        _NAME_CACHE[key] = found
+        return found
+    except Exception:
+        return ""
