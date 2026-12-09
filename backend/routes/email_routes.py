@@ -5,6 +5,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, field_validator
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 from googleapiclient.errors import HttpError
 
@@ -420,6 +421,13 @@ def send_bulk(
 @router.get("/campaigns")
 def list_campaigns(db: Session = Depends(get_db)):
     campaigns = scoped(db, EmailCampaign).all()
+    # One grouped query instead of loading every email of every campaign.
+    counts = {cid: (total, sent or 0, failed or 0) for cid, total, sent, failed in
+              db.query(Email.campaign_id, func.count(Email.id),
+                       func.sum(case((Email.status == "sent", 1), else_=0)),
+                       func.sum(case((Email.status == "failed", 1), else_=0)))
+              .filter(Email.campaign_id.in_([c.id for c in campaigns] or [0]))
+              .group_by(Email.campaign_id)}
     return {
         "success": True,
         "campaigns": [
@@ -428,9 +436,9 @@ def list_campaigns(db: Session = Depends(get_db)):
                 "name": c.name,
                 "subject": c.subject,
                 "created_at": c.created_at,
-                "email_count": len(c.emails),
-                "sent_count": sum(1 for e in c.emails if e.status == "sent"),
-                "failed_count": sum(1 for e in c.emails if e.status == "failed")
+                "email_count": counts.get(c.id, (0, 0, 0))[0],
+                "sent_count": counts.get(c.id, (0, 0, 0))[1],
+                "failed_count": counts.get(c.id, (0, 0, 0))[2],
             }
             for c in campaigns
         ]

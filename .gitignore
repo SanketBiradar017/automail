@@ -5,6 +5,8 @@ tokens/
 credentials/
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 scheduled_attachments/
 .venv/
 venv/

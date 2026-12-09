@@ -185,6 +185,7 @@
             }
             S.metric = null; S.page = 1; load();
         });
+        document.addEventListener("analytics:synced", () => load());
         $("egApply").addEventListener("click", () => { S.metric = null; S.page = 1; load(); });
         $("egGran").addEventListener("click", (e) => {
             const b = e.target.closest("[data-g]"); if (!b) return;

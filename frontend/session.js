@@ -30,7 +30,7 @@
         return response;
     };
 
-    const READ_ONLY_TABS = ["inbox", "sent", "replies"];
+    const READ_ONLY_TABS = ["inbox", "inboxanalysis", "sent", "replies"];
 
     window.applyReadMode = function (status) {
         const sendOnly = !!status && status.connected && !status.can_read;

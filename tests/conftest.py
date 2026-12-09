@@ -43,6 +43,8 @@ BASE_SCOPES = [SEND, "https://www.googleapis.com/auth/userinfo.email", "openid"]
 def clean_db():
     from backend import account_auth
     account_auth.limiter.clear()
+    from backend import response_cache
+    response_cache.clear()
     from backend.database import Base, engine
     with engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):

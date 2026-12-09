@@ -17,15 +17,15 @@
         (function () {
             try {
                 var t = localStorage.getItem("automail-theme");
-                if (!t) t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+                if (t !== "dark" && t !== "light") t = "light";   // light unless the user chose dark
                 document.documentElement.setAttribute("data-theme", t);
-            } catch (e) { document.documentElement.setAttribute("data-theme", "dark"); }
+            } catch (e) { document.documentElement.setAttribute("data-theme", "light"); }
         })();
     </script>
 
     <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/final/favicon-32.png">
     <link rel="apple-touch-icon" href="/static/brand/final/favicon-192.png">
-    <link rel="stylesheet" href="/static/style.css?v=95">
+    <link rel="stylesheet" href="/static/style.css?v=105">
 
 </head>
 
@@ -44,6 +44,7 @@
             <button class="nav-btn" type="button" data-tab="followups"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>Follow-ups</span></button>
             <button class="nav-btn" type="button" data-tab="templates"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span>Templates</span></button>
             <button class="nav-btn" type="button" data-tab="inbox"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1Z"/></svg><span>Inbox</span></button>
+            <button class="nav-btn" type="button" data-tab="inboxanalysis"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg><span>Inbox Analysis</span></button>
             <button class="nav-btn" type="button" data-tab="sent"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg><span>Sent</span></button>
             <button class="nav-btn" type="button" data-tab="replies"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 15v4M17 17h4"/></svg><span>Reply Assistant</span></button>
             <button class="nav-btn" type="button" data-tab="analytics"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-9"/></svg><span>Analytics</span></button>
@@ -464,6 +465,12 @@
 
             <div class="screen" id="screenBulk">
 
+                <div class="schedule-status-tabs sr-keep sr-modes" id="bulkModeTabs" role="tablist" aria-label="Bulk campaign mode">
+                    <button type="button" class="status-tab-btn active" data-mode="standard" role="tab" aria-selected="true">Standard Campaign</button>
+                    <button type="button" class="status-tab-btn" data-mode="smartreach" role="tab" aria-selected="false">Smart Send AI <span class="sr-new">NEW</span></button>
+                </div>
+                <div class="sr-keep sr-panel" id="srPanel" hidden></div>
+
                 <h2>Send Bulk Emails</h2>
 
                 <p class="subtitle">
@@ -749,6 +756,29 @@
 
             </div>
 
+            <div class="screen" id="screenInboxAnalysis">
+
+                <div class="an-head">
+                    <div>
+                        <h2>Inbox Analysis</h2>
+                        <p class="subtitle">AI reads your Gmail inbox and sorts it by what needs you. Click any number to see the emails behind it.</p>
+                    </div>
+                    <div class="an-controls">
+                        <span class="ia-note" id="iaNote" role="status" aria-live="polite"></span>
+                        <select id="iaPeriod" aria-label="Period">
+                            <option value="7">Last 7 days</option>
+                            <option value="30" selected>Last 30 days</option>
+                            <option value="90">Last 90 days</option>
+                        </select>
+                        <button type="button" class="secondary an-btn" id="iaRefresh" title="Check Gmail for new mail">↻ Refresh</button>
+                    </div>
+                </div>
+
+                <div id="iaBody" class="ia"></div>
+
+            </div>
+
+
             <div class="screen" id="screenSent">
 
                 <div class="an-head">
@@ -852,6 +882,7 @@
                     </div>
 
                     <div class="eg-cards" id="egCards"></div>
+                    <div class="ins-compare" id="insCompare" aria-live="polite"></div>
 
                     <div class="eg-grid">
                         <div class="eg-panel">
@@ -889,6 +920,19 @@
                     <p class="an-hint">Only confirmed evidence is counted. <b>Delivered</b> needs a delivery receipt, a reply, an auto-reply or a read receipt; <b>Opened</b> needs a read receipt, the opt-in tracking pixel, or a reply (a reply proves it was read). Unknown is never counted. Times are shown in your timezone.</p>
                 </section>
 
+                <section class="eg ins" id="insSection" aria-labelledby="insTitle">
+                    <div class="eg-head">
+                        <h3 class="an-title eg-title" id="insTitle">Insights <span id="insNote" class="eg-note"></span></h3>
+                        <div class="schedule-status-tabs" id="insTabs" role="tablist" aria-label="Insights">
+                            <button type="button" class="status-tab-btn active" data-t="unanswered" role="tab">Unanswered</button>
+                            <button type="button" class="status-tab-btn" data-t="failures" role="tab">Failures &amp; bounces</button>
+                            <button type="button" class="status-tab-btn" data-t="followups" role="tab">Follow-up suggestions</button>
+                            <button type="button" class="status-tab-btn" data-t="ai" role="tab">AI insights</button>
+                        </div>
+                    </div>
+                    <div class="eg-panel eg-wide" id="insBody"><div class="an-empty">Loading…</div></div>
+                </section>
+
                 <h3 class="an-title">Campaign overview</h3>
                 <div class="kpi-grid" id="anKpis"></div>
 
@@ -908,8 +952,9 @@
                 <div id="anFollowups"></div>
 
                 <p class="an-hint an-foot">
-                    Delivered = sent with no bounce notice. Replies and bounces are detected from your Gmail threads
-                    (checked on open and every 15 min). Open tracking is not used: tracking pixels are unreliable and privacy-invasive.
+                    In this overview, Delivered = sent with no bounce notice. Replies and bounces are detected from your
+                    Gmail threads (checked when you open this page and about every 15 minutes). Opens are only counted for
+                    emails where you turned on open tracking, or when the recipient's mail app sends a read receipt.
                 </p>
 
             </div>
@@ -1093,15 +1138,18 @@
     <div class="toast-container" id="toastContainer"></div>
 
 
-    <script src="/static/session.js?v=2"></script>
+    <script src="/static/session.js?v=3"></script>
     <script src="/static/avatars.js?v=1"></script>
     <script src="/static/ticks.js?v=3"></script>
-    <script src="/static/app.js?v=47"></script>
+    <script src="/static/app.js?v=48"></script>
     <script src="/static/account.js?v=3"></script>
     <script src="/static/home.js?v=2"></script>
     <script src="/static/globe.js?v=6"></script>
-    <script src="/static/analytics.js?v=17"></script>
-    <script src="/static/engagement.js?v=3"></script>
+    <script src="/static/analytics.js?v=19"></script>
+    <script src="/static/engagement.js?v=4"></script>
+    <script src="/static/insights.js?v=2"></script>
+    <script src="/static/smartreach.js?v=6"></script>
+    <script src="/static/inbox_analysis.js?v=1"></script>
     <script src="/static/replies.js?v=9"></script>
     <script src="/static/inbox.js?v=9"></script>
     <script src="/static/templates.js?v=2"></script>

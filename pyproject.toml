@@ -19,7 +19,9 @@ dependencies = [
     "apscheduler",
     "tzdata",
     "cryptography",
-    "requests"
+    "requests",
+    "openpyxl",
+    "xlrd"
 ]
 
 [tool.uv]

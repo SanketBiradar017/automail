@@ -18,22 +18,18 @@
 
     /* ---------- Load ---------- */
 
+    // Show stored numbers immediately; the Gmail check (slow: one API call per unresolved email) runs
+    // afterwards and re-renders only if it actually found something new.
     window.loadAnalytics = async function (opts = {}) {
         if (loading) return;
         loading = true;
-        const sync = opts.sync === false ? "false" : "true";
+        const wantSync = opts.sync !== false;
         const note = $("anSyncNote");
-        note.textContent = "· checking Gmail for replies…";
+        note.textContent = wantSync ? "· checking Gmail for replies…" : "";
         try {
-            const p = params(); p.set("sync", sync);
-            if (opts.force) p.set("force", "true");
-            const r = await fetch(`/api/analytics/overview?${p}`);
-            const data = await r.json();
-            if (!r.ok) throw new Error(extractErrorMessage(data, "Failed to load analytics."));
-            render(data);
-            const s = data.sync;
-            note.textContent = s && s.skipped ? `· Gmail sync skipped (${s.skipped})`
-                : s ? `· updated ${new Date().toLocaleTimeString()}` : "";
+            const p = params(); p.set("sync", "false");
+            render(await getOverview(p));
+            if (wantSync) syncInBackground(opts); else note.textContent = "";
         } catch (e) {
             note.textContent = "";
             toast(e.message, "error");
@@ -41,6 +37,35 @@
             loading = false;
         }
     };
+
+    let syncing = false;
+    async function syncInBackground(opts) {
+        if (syncing) return;
+        syncing = true;
+        const note = $("anSyncNote");
+        try {
+            const q = params(); q.set("sync", "true");
+            if (opts.force) q.set("force", "true");
+            const synced = await getOverview(q);
+            const s = synced.sync;
+            const found = s && ["new_replies", "new_bounces", "new_opens", "new_delivered"].some((k) => s[k] > 0);
+            if (found) { render(synced); document.dispatchEvent(new Event("analytics:synced")); }
+            note.textContent = s && s.skipped ? `· Gmail sync skipped (${s.skipped})`
+                : s ? `· updated ${new Date().toLocaleTimeString()}` : "";
+        } catch (e) {
+            note.textContent = "";
+            toast(e.message, "error");
+        } finally {
+            syncing = false;
+        }
+    }
+
+    async function getOverview(p) {
+        const r = await fetch(`/api/analytics/overview?${p}`);
+        const data = await r.json();
+        if (!r.ok) throw new Error(extractErrorMessage(data, "Failed to load analytics."));
+        return data;
+    }
 
     /* ---------- Render ---------- */
 
@@ -143,21 +168,24 @@
     function renderFollowups(f) {
         const el = $("anFollowups");
         if (!f.sequences) { el.innerHTML = empty("No follow-up sequences in this range. Enable follow-ups when sending to compare."); return; }
-        const replied = f.replied_before_followup + f.replied_after_followup;
+        const MIN = 5;   // below this a percentage says nothing
+        const fuN = f.followup_delivered ?? f.sequences_with_followup_sent, fuR = f.followup_replied ?? 0;
+        const noN = f.no_followup_delivered, noR = f.no_followup_replied ?? 0;
+        const enough = fuN >= MIN && noN >= MIN;
         const lift = f.followup_reply_rate - f.no_followup_reply_rate;
+        const rate = (r, n) => (n >= MIN ? pct(r) : "—");
         el.innerHTML = `
             <div class="kpi-grid small">
                 <div class="kpi"><span class="kpi-label">Sequences</span><strong class="kpi-value">${f.sequences}</strong><span class="kpi-sub">${f.sequences_with_followup_sent} sent ≥1 follow-up</span></div>
                 <div class="kpi"><span class="kpi-label">Follow-ups sent</span><strong class="kpi-value">${f.followups_sent}</strong><span class="kpi-sub">total messages</span></div>
-                <div class="kpi accent"><span class="kpi-label">Replied after follow-up</span><strong class="kpi-value">${f.replied_after_followup}</strong><span class="kpi-sub">${f.replied_before_followup} replied before one</span></div>
-                <div class="kpi"><span class="kpi-label">Reply rate</span><strong class="kpi-value">${pct(f.followup_reply_rate)}</strong><span class="kpi-sub">vs ${pct(f.no_followup_reply_rate)} without</span></div>
+                <div class="kpi accent"><span class="kpi-label">Replied after follow-up</span><strong class="kpi-value">${f.replied_after_followup}</strong><span class="kpi-sub">${f.replied_before_followup} replied before the first one</span></div>
+                <div class="kpi"><span class="kpi-label">Reply rate with follow-up</span><strong class="kpi-value">${rate(f.followup_reply_rate, fuN)}</strong><span class="kpi-sub">${fuR} of ${fuN} replied · without: ${noR} of ${noN}${noN >= MIN ? " (" + pct(f.no_followup_reply_rate) + ")" : ""}</span></div>
             </div>
             <p class="an-hint">${
-                f.no_followup_delivered < 5 || f.sequences_with_followup_sent < 5
-                    ? "Not enough data for a reliable comparison yet."
+                !enough ? `Too few emails to compare reliably (needs at least ${MIN} with and ${MIN} without a follow-up), so no rates are shown.`
                     : lift > 0 ? `Follow-ups lift reply rate by ${lift.toFixed(1)} points.`
                     : "Follow-ups show no reply-rate lift so far."
-            } ${replied ? "" : "No replies recorded yet."}</p>`;
+            }</p>`;
     }
 
     function empty(msg) { return `<div class="an-empty">${msg}</div>`; }

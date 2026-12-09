@@ -252,3 +252,108 @@ class AuthToken(Base):
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SmartReachCampaign(Base):
+    """SmartReach AI: a bulk campaign where every recipient gets an individually written subject and body.
+    Sending/scheduling reuses the normal pipeline; this only holds the drafts and their review state."""
+    __tablename__ = "smartreach_campaigns"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
+    name = Column(String(255), nullable=False)
+    objective = Column(Text, nullable=False)
+    tone = Column(String(20), nullable=False, default="professional")    # professional, friendly, formal, persuasive
+    length = Column(String(20), nullable=False, default="medium")        # short, medium, detailed
+    instructions = Column(Text, nullable=True)
+    sender_info = Column(Text, nullable=True)
+    field_map = Column(Text, nullable=True)                              # JSON: how the uploaded columns were mapped
+    email_campaign_id = Column(Integer, nullable=True)                   # EmailCampaign created by the immediate send
+    attachments = Column(Text, nullable=True)                            # JSON [{filename, mime_type, content_base64}], optional, sent to everyone
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    recipients = relationship("SmartReachRecipient", back_populates="campaign", cascade="all, delete-orphan",
+                              order_by="SmartReachRecipient.row_number")
+
+
+class SmartReachRecipient(Base):
+    __tablename__ = "smartreach_recipients"
+    __table_args__ = (UniqueConstraint("campaign_id", "email", name="uq_smartreach_recipient"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    campaign_id = Column(Integer, ForeignKey("smartreach_campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
+    row_number = Column(Integer, nullable=False, default=0)
+    email = Column(String(255), nullable=False)
+    name = Column(String(255), nullable=True)
+    fields = Column(Text, nullable=True)           # JSON {label: value}: company, position and custom columns
+
+    subject = Column(String(500), nullable=True)
+    body = Column(Text, nullable=True)
+    gen_status = Column(String(20), nullable=False, default="pending")   # pending, generating, ready, failed
+    gen_error = Column(Text, nullable=True)
+    gen_attempts = Column(Integer, default=0)
+    edited = Column(Boolean, default=False)
+
+    approved = Column(Boolean, default=False)
+    excluded = Column(Boolean, default=False)
+
+    send_status = Column(String(20), nullable=False, default="none")     # none, sending, sent, scheduled, failed
+    send_error = Column(Text, nullable=True)
+    claimed_at = Column(DateTime, nullable=True)   # when a send/schedule run took this row (stops double sends)
+    email_id = Column(Integer, nullable=True)      # emails.id once sent
+    schedule_id = Column(Integer, nullable=True)   # scheduled_emails.id when scheduled
+
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    campaign = relationship("SmartReachCampaign", back_populates="recipients")
+
+
+class InboxMessage(Base):
+    """Inbox Analysis: one incoming Gmail message plus the AI's reading of it. Gmail stays the source of truth;
+    the full body is always fetched live when a message is opened."""
+    __tablename__ = "inbox_messages"
+    __table_args__ = (UniqueConstraint("owner_email", "gmail_message_id", name="uq_inbox_message"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_email = Column(String(255), nullable=False, index=True, default=current_user)
+    gmail_message_id = Column(String(64), nullable=False)
+    thread_id = Column(String(64), nullable=True, index=True)
+
+    sender_name = Column(String(255), nullable=True)
+    sender_email = Column(String(320), nullable=True)
+    to_addrs = Column(Text, nullable=True)
+    cc_addrs = Column(Text, nullable=True)
+    subject = Column(String(1000), nullable=True)
+    snippet = Column(Text, nullable=True)
+    body_text = Column(Text, nullable=True)        # first part of the plain text: search + AI input only
+    received_at = Column(DateTime, nullable=True)  # naive UTC
+    is_unread = Column(Boolean, default=False)
+    has_attachments = Column(Boolean, default=False)
+    labels = Column(String(500), nullable=True)
+    in_inbox = Column(Boolean, default=True)
+    last_seen_at = Column(DateTime, nullable=True)  # last sync that still listed it in the inbox
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    # AI analysis
+    analysis_status = Column(String(12), nullable=False, default="pending")   # pending, analyzing, done, failed
+    analysis_attempts = Column(Integer, default=0)
+    analysis_claimed_at = Column(DateTime, nullable=True)
+    analysis_error = Column(Text, nullable=True)
+    analyzed_at = Column(DateTime, nullable=True)
+    summary = Column(Text, nullable=True)
+    intent = Column(String(40), nullable=True)
+    reply_required = Column(Boolean, default=False)
+    action_required = Column(Boolean, default=False)
+    important = Column(Boolean, default=False)
+    low_priority = Column(Boolean, default=False)
+    is_meeting = Column(Boolean, default=False)
+    meeting_info = Column(Text, nullable=True)      # JSON {"when": ..., "where": ...}
+    deadline_at = Column(DateTime, nullable=True)   # naive UTC; urgency is recomputed from this on every read
+    deadline_text = Column(String(300), nullable=True)   # the phrase in the email the date came from
+    deadline_kind = Column(String(20), nullable=True)    # deadline, reply_by, payment, interview, meeting, event
+    deadline_all_day = Column(Boolean, default=False)
+    tasks = Column(Text, nullable=True)             # JSON list
+    key_points = Column(Text, nullable=True)        # JSON list

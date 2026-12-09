@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -15,6 +16,8 @@ from backend.routes.inbox_routes import router as inbox_router
 from backend.routes.template_routes import router as template_router
 from backend.routes.avatar_routes import router as avatar_router
 from backend.routes.tracking_routes import router as tracking_router
+from backend.routes.smartreach_routes import router as smartreach_router
+from backend.routes.inbox_analysis_routes import router as inbox_analysis_router
 from backend.database import init_db
 from backend.admin import models as _admin_models  # noqa: F401  (register admin tables)
 from backend.admin.routes_core import auth_router as admin_auth_router, router as admin_router
@@ -58,6 +61,8 @@ app.include_router(inbox_router)
 app.include_router(template_router)
 app.include_router(avatar_router)
 app.include_router(tracking_router)
+app.include_router(smartreach_router)
+app.include_router(inbox_analysis_router)
 app.include_router(admin_auth_router)
 app.include_router(admin_router)
 app.include_router(admin_ops_router)
@@ -134,6 +139,18 @@ def healthz():
 
 
 app.add_middleware(SessionMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1024)   # JS/CSS/JSON shrink ~70-80%
+
+
+@app.middleware("http")
+async def static_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/") and response.status_code == 200:
+        # Versioned URLs (?v=N) change whenever the file does, so they can be cached for a week;
+        # anything else is revalidated (a cheap 304 via ETag) on each use.
+        response.headers.setdefault(
+            "Cache-Control", "public, max-age=604800" if "v=" in request.url.query else "no-cache")
+    return response
 
 
 app.mount(

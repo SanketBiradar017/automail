@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from sqlalchemy import or_, true
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from backend.tenancy import scoped, owned
 from backend.database import SessionLocal
@@ -178,7 +178,7 @@ class _Counts:
 
 
 def _load(db: Session, days: Optional[int], kind: str):
-    q = db.query(Email, EmailCampaign).join(
+    q = db.query(Email, EmailCampaign).options(defer(Email.body), defer(Email.attachment_names)).join(
         EmailCampaign, Email.campaign_id == EmailCampaign.id
     ).filter(owned(Email), owned(EmailCampaign))
     if days:
@@ -287,6 +287,9 @@ def _followup_effectiveness(db: Session, rows) -> dict:
         "followup_reply_rate": fu_d["reply_rate"],
         "no_followup_reply_rate": base_d["reply_rate"],
         "no_followup_delivered": base_d["delivered"],
+        "followup_delivered": fu_d["delivered"],
+        "followup_replied": fu_d["replied"],
+        "no_followup_replied": base_d["replied"],
     }
 
 

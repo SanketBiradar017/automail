@@ -19,6 +19,18 @@ engine = create_engine(
     **({"connect_args": {"check_same_thread": False, "timeout": 15}} if _IS_SQLITE else {"pool_pre_ping": True})
 )
 
+if _IS_SQLITE:
+    from sqlalchemy import event
+
+    @event.listens_for(engine, "connect")
+    def _sqlite_pragmas(conn, _):
+        # WAL lets reads run during writes (sync/scheduler jobs); NORMAL is still crash-safe with WAL.
+        cur = conn.cursor()
+        cur.execute("PRAGMA journal_mode=WAL")
+        cur.execute("PRAGMA synchronous=NORMAL")
+        cur.execute("PRAGMA temp_store=MEMORY")
+        cur.close()
+
 SessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False,
@@ -39,7 +51,33 @@ def get_db():
 def init_db():
     Base.metadata.create_all(bind=engine)
     _migrate_add_missing_columns()
+    _ensure_indexes()
     _backfill_owners()
+
+
+# Composite indexes for the queries the app runs constantly (all rows are tenant-scoped by owner_email).
+_INDEXES = [
+    ("ix_emails_owner_created", "emails", "owner_email, created_at"),
+    ("ix_emails_owner_status_sent", "emails", "owner_email, status, sent_at"),
+    ("ix_emails_owner_status_updated", "emails", "owner_email, status_updated_at"),
+    ("ix_emails_campaign", "emails", "campaign_id"),
+    ("ix_emails_thread", "emails", "thread_id"),
+    ("ix_emails_recipient", "emails", "owner_email, recipient_email"),
+    ("ix_followups_owner_status", "followup_sequences", "owner_email, status, next_action_at"),
+    ("ix_followups_source_email", "followup_sequences", "source_email_id"),
+    ("ix_inbox_owner_received", "inbox_messages", "owner_email, received_at"),
+    ("ix_inbox_owner_analysis", "inbox_messages", "owner_email, analysis_status"),
+    ("ix_scheduled_owner_status", "scheduled_emails", "owner_email, status"),
+]
+
+
+def _ensure_indexes():
+    """Idempotent: create_all() never adds indexes to tables that already exist."""
+    existing = set(inspect(engine).get_table_names())
+    with engine.begin() as conn:
+        for name, table, cols in _INDEXES:
+            if table in existing:
+                conn.execute(text(f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})"))
 
 
 def _backfill_owners():
@@ -127,6 +165,12 @@ def _migrate_add_missing_columns():
         },
         "user_accounts": {
             "picture_url": "TEXT"
+        },
+        "inbox_messages": {
+            "analysis_claimed_at": "DATETIME"
+        },
+        "smartreach_campaigns": {
+            "attachments": "TEXT"
         },
         "scheduled_emails": {
             "enable_followup": "BOOLEAN",

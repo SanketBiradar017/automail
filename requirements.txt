@@ -14,4 +14,6 @@ apscheduler
 tzdata
 cryptography
 requests
+openpyxl
+xlrd
 psycopg2-binary   # only used when DATABASE_URL points to PostgreSQL

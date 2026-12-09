@@ -41,9 +41,22 @@ def _tracking_for(db, seq):
     return email_status.status_payload(e) if e else None
 
 
-def _serialize(seq: FollowUpSequence, db=None) -> dict:
+def _tracking_map(db, seqs) -> dict:
+    """One query for every source email instead of one per sequence."""
+    from backend.models import Email
+    from backend import email_status
+    ids = {s.source_email_id for s in seqs if s.source_email_id}
+    if not ids:
+        return {}
+    rows = scoped(db, Email).filter(Email.id.in_(ids)).all()
+    return {e.id: email_status.status_payload(e) for e in rows}
+
+
+def _serialize(seq: FollowUpSequence, db=None, tracking=None) -> dict:
+    if tracking is None and db is not None:
+        tracking = _tracking_for(db, seq)
     return {
-        "tracking": _tracking_for(db, seq) if db is not None else None,
+        "tracking": tracking,
         "id": seq.id,
         "source_type": seq.source_type,
         "source_email_id": seq.source_email_id,
@@ -77,7 +90,8 @@ def list_followups(status: Optional[str] = None, db: Session = Depends(get_db)):
         query = query.filter(FollowUpSequence.status == status)
 
     sequences = query.order_by(FollowUpSequence.next_action_at.asc().nullslast()).all()
-    return {"success": True, "followups": [_serialize(s, db) for s in sequences]}
+    tracking = _tracking_map(db, sequences)
+    return {"success": True, "followups": [_serialize(s, db, tracking.get(s.source_email_id)) for s in sequences]}
 
 
 @router.get("/{followup_id}/reply")

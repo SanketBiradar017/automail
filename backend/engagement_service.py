@@ -20,7 +20,7 @@ from typing import Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from backend.user_context import current_user
 from backend.models import Email
@@ -77,10 +77,21 @@ def _ts(e) -> datetime:
     return e.sent_at or e.created_at
 
 
+_LEAN = (defer(Email.body), defer(Email.attachment_names))   # big text analytics never reads
+
+
 def _cohort(db: Session, start_utc, end_utc, account):
-    when = func.coalesce(Email.sent_at, Email.created_at)
-    q = db.query(Email).filter(Email.status.in_(("sent", "failed")), when >= start_utc, when < end_utc)
-    return _scope(q, account).order_by(when.desc()).all()
+    """Rows for a window. Shared (read-only) by every analytics endpoint asking for the same window, so the
+    Analytics page hydrates them once instead of once per panel; see backend/response_cache.py for invalidation."""
+    from backend.response_cache import cached
+
+    def load():
+        when = func.coalesce(Email.sent_at, Email.created_at)
+        q = (db.query(Email).options(*_LEAN)   # only the columns analytics reads
+             .filter(Email.status.in_(("sent", "failed")), when >= start_utc, when < end_utc))
+        return _scope(q, account).order_by(when.desc()).all()
+
+    return cached("cohort", (account, start_utc, end_utc), load)
 
 
 def _rate(num: int, den: int) -> Optional[float]:
