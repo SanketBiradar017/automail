@@ -83,7 +83,7 @@ def _iso(ms: int) -> str:
 
 def list_threads(query: str = "in:inbox", max_results: int = 20, page_token: Optional[str] = None):
     """Returns (items, next_page_token) for any Gmail search query."""
-    service, me = get_gmail_service()
+    service, me = get_gmail_service(require_read=True)
     kwargs = {"userId": "me", "q": query, "maxResults": max_results}
     if page_token:
         kwargs["pageToken"] = page_token
@@ -123,7 +123,7 @@ def list_inbox(query: str = "", max_results: int = 20) -> List[dict]:
 
 
 def get_thread(thread_id: str) -> dict:
-    service, me = get_gmail_service()
+    service, me = get_gmail_service(require_read=True)
     th = service.users().threads().get(userId="me", id=thread_id, format="full").execute()
 
     messages = []
@@ -186,7 +186,7 @@ def send_thread_reply(thread: dict, body: str) -> dict:
         msg["In-Reply-To"] = last["message_id"]
         msg["References"] = f"{last['references']} {last['message_id']}".strip()
 
-    service, sender = get_gmail_service()
+    service, sender = get_gmail_service(require_read=True)
     try:
         return service.users().messages().send(
             userId="me",

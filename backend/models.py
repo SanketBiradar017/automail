@@ -2,12 +2,16 @@ from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean, Foreign
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from backend.database import Base
+from backend.user_context import current_user
 
 
 class EmailCampaign(Base):
     __tablename__ = "email_campaigns"
 
     id = Column(Integer, primary_key=True, index=True)
+    # Tenant that owns this row; filled from the signed-in user (or the job's
+    # as_user context) at insert time. See backend/tenancy.py.
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
     name = Column(String(255), nullable=False)
     subject = Column(String(500), nullable=False)
     body_template = Column(Text, nullable=False)
@@ -45,7 +49,8 @@ class Email(Base):
 
     # Status tracking (backend/email_status.py). A column is only ever set when
     # there is evidence for it; *_source records what that evidence was.
-    sender_email = Column(String(255), nullable=True, index=True)   # connected account that sent it
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)  # AutoMail account that owns it
+    sender_email = Column(String(255), nullable=True, index=True)   # Gmail address it was sent from
     delivered_at = Column(DateTime, nullable=True)
     delivered_source = Column(String(30), nullable=True)   # dsn | reply | auto_reply | read_receipt | open_pixel
     opened_at = Column(DateTime, nullable=True)
@@ -82,6 +87,9 @@ class ScheduledEmail(Base):
     __tablename__ = "scheduled_emails"
 
     id = Column(Integer, primary_key=True, index=True)
+    # Tenant that owns this row; filled from the signed-in user (or the job's
+    # as_user context) at insert time. See backend/tenancy.py.
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
 
     recipient_email = Column(String(255), nullable=False)
     recipient_name = Column(String(255), nullable=True)
@@ -127,6 +135,9 @@ class FollowUpSequence(Base):
     __tablename__ = "followup_sequences"
 
     id = Column(Integer, primary_key=True, index=True)
+    # Tenant that owns this row; filled from the signed-in user (or the job's
+    # as_user context) at insert time. See backend/tenancy.py.
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
 
     # Where this sequence came from - informational only, no FK/cascade since
     # the source email/schedule row can outlive or be deleted independently
@@ -165,12 +176,16 @@ class FollowUpSequence(Base):
 
 
 class GmailAccount(Base):
-    """The currently connected Gmail account. At most one row; connecting a
-    different account replaces it, disconnecting deletes it. Tokens are
-    Fernet-encrypted at rest (see backend/token_crypto.py)."""
+    """One row per signed-in user: their connected Gmail account, keyed by
+    email. Disconnecting deletes the row. Tokens are Fernet-encrypted at rest
+    (see backend/token_crypto.py)."""
     __tablename__ = "gmail_accounts"
 
     id = Column(Integer, primary_key=True, index=True)
+    # The AutoMail account this Gmail connection belongs to (one connection per
+    # account) and the Gmail address itself (one account per Gmail address).
+    owner_email = Column(String(255), nullable=True, unique=True, index=True)
+    user_id = Column(Integer, nullable=True, index=True)   # user_accounts.id of the owner
     email = Column(String(255), nullable=False, unique=True)
     access_token_enc = Column(Text, nullable=False)
     refresh_token_enc = Column(Text, nullable=True)
@@ -205,3 +220,35 @@ class TemplateFavorite(Base):
     id = Column(Integer, primary_key=True, index=True)
     owner_email = Column(String(255), nullable=False, index=True)
     ref = Column(String(100), nullable=False)
+
+
+class UserAccount(Base):
+    """An AutoMail customer. Authentication (this table) is separate from the
+    Gmail sending authorization (GmailAccount). Created by email+password
+    registration or by Google sign-in; always has a verified email before it
+    can use the app."""
+    __tablename__ = "user_accounts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String(255), nullable=False, unique=True, index=True)   # lowercase; also the data-owner key
+    name = Column(String(255), nullable=True)
+    password_hash = Column(String(300), nullable=True)      # null for Google-only accounts
+    google_sub = Column(String(64), nullable=True, unique=True, index=True)
+    picture_url = Column(Text, nullable=True)               # Google profile photo (public URL)
+    email_verified_at = Column(DateTime, nullable=True)
+    session_version = Column(Integer, nullable=False, default=1)   # bump = every session ends
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login_at = Column(DateTime, nullable=True)
+
+
+class AuthToken(Base):
+    """Single-use emailed token. Only the SHA-256 of the token is stored."""
+    __tablename__ = "auth_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("user_accounts.id", ondelete="CASCADE"), nullable=False, index=True)
+    purpose = Column(String(20), nullable=False)             # verify | reset
+    token_hash = Column(String(64), nullable=False, unique=True, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

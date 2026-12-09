@@ -20,7 +20,7 @@
 
     window.loadReplyInbox = async function () {
         const list = $("rpList");
-        list.innerHTML = '<div class="an-empty">Loading inbox…</div>';
+        list.innerHTML = window.mailLoader("Fetching your emails…");
         try {
             const p = new URLSearchParams({ limit: 25 });
             const q = $("rpSearch").value.trim();
@@ -56,7 +56,7 @@
         document.querySelectorAll(".rp-item").forEach(b => b.classList.toggle("active", b.dataset.id === id));
         const box = $("rpDetail");
         box.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        box.innerHTML = '<div class="an-empty">Loading conversation…</div>';
+        box.innerHTML = window.mailLoader("Opening conversation…");
         try {
             const { thread, reply_to } = await api(`/api/replies/thread/${encodeURIComponent(id)}`);
             if (my !== state.reqId) return;   // user clicked another thread meanwhile

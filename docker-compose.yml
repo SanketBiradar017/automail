@@ -7,14 +7,20 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: automail
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U automail"]
+      interval: 10s
+      retries: 5
   app:
     build: .
     restart: always
     env_file: .env
     environment:
+      APP_ENV: production
       DATABASE_URL: postgresql+psycopg2://automail:${POSTGRES_PASSWORD}@db:5432/automail
     volumes: [appdata:/data]
-    depends_on: [db]
+    depends_on:
+      db: {condition: service_healthy}
   caddy:   # automatic HTTPS (Let's Encrypt)
     image: caddy:2
     restart: always

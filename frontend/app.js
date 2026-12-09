@@ -69,6 +69,11 @@ function showScreen(name) {
     document.body.classList.toggle("tpl-screen", name === "templates");
     document.body.classList.toggle("bare-screen", BARE_SCREENS.includes(name));
 
+    const backBtn = document.getElementById("globalBack");
+    if (backBtn) {
+        backBtn.style.display = ["home", "preview", "success"].includes(name) ? "none" : "";
+    }
+
     const card = document.getElementById("mainCard");
     if (card) {
         card.style.display = name === "home" ? "none" : "";
@@ -80,12 +85,45 @@ function showScreen(name) {
 }
 
 
+function goBack() {
+    const state = window.history.state || {};
+    if (state.tab && state.tab !== "home") {
+        window.history.back();      // previous tab (popstate restores it)
+    } else {
+        switchTab("home");
+    }
+}
+
+
 function startNewEmail() {
     clearTimeout(autoReturnTimer);
     resetForm();
     showScreen("form");
 }
 
+
+/* ---------- Empty state: still envelope, flap opens and closes ---------- */
+window.emptyEnvelope = function (title, desc) {
+    return '<div class="empty-state env-empty" role="status">'
+        + '<svg class="env-ill" viewBox="0 0 160 136" aria-hidden="true">'
+        + '<ellipse class="env-shadow" cx="80" cy="130" rx="48" ry="4.5"/>'
+        + '<path class="env-back" d="M20 60h120v58a8 8 0 0 1-8 8H28a8 8 0 0 1-8-8Z"/>'
+        + '<path class="env-inside" d="M20 60h120L80 100Z"/>'
+        + '<path class="env-front" d="M20 60 80 100 140 60v58a8 8 0 0 1-8 8H28a8 8 0 0 1-8-8Z"/>'
+        + '<path class="env-seam" d="M22 121 58 86M138 121 102 86"/>'
+        + '<path class="env-flap" d="M20 60h120L80 100Z"/>'
+        + '</svg><h3>' + title + '</h3><p>' + desc + '</p></div>';
+};
+
+/* ---------- Mail loader (paper plane on a curved dotted path) ---------- */
+window.mailLoader = function (text) {
+    const mail = '<span class="ml-mail"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>';
+    return '<div class="mail-loader" role="status" aria-live="polite"><div class="ml-stage">'
+        + '<svg class="ml-trail" viewBox="0 0 240 120" aria-hidden="true"><path d="M10 96 C 70 8, 150 136, 230 28"/></svg>'
+        + mail + mail + mail + mail
+        + '<div class="ml-plane"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></div>'
+        + '</div><div class="ml-text">' + (text || "Fetching your emails…") + '</div></div>';
+};
 
 /* ---------- Button loading state ---------- */
 
@@ -376,7 +414,7 @@ async function generateEmail() {
     const subject = document.getElementById("subject").value.trim();
     const context = document.getElementById("context").value.trim();
 
-    if (!recipient || !recipientName || !subject || !context) {
+    if (!recipient || !subject || !context) {
         toast("Please fill in all required fields.", "error");
         return;
     }
@@ -387,7 +425,7 @@ async function generateEmail() {
     }
 
     const button = document.getElementById("generateBtn");
-    setButtonLoading(button, true, "Generating...", "✦ Generate Email");
+    setButtonLoading(button, true, "Generating… this can take up to a minute", "✦ Generate Email");
 
 
     try {
@@ -576,12 +614,22 @@ function copyEmail() {
 
 /* ---------- Gmail connection ---------- */
 
-function showAuthGate(show, errorMessage) {
+function showAuthGate(show, errorMessage, panel) {
 
     const gate = document.getElementById("authGate");
     const errorEl = document.getElementById("authError");
 
     gate.style.display = show ? "flex" : "none";
+
+    // panel: "account" (Sign in with Google) or "connect" (Gmail).
+    // Omitted = keep the current panel.
+    if (panel) {
+        document.querySelectorAll(".auth-panel").forEach(p => {
+            p.style.display = p.dataset.panel === panel ? "" : "none";
+        });
+    }
+    const okEl = document.getElementById("authOk");
+    if (okEl && (errorMessage || panel)) okEl.style.display = "none";
 
     if (errorMessage) {
         errorEl.innerText = errorMessage;
@@ -602,6 +650,15 @@ async function refreshSenderStatus() {
 
         const response = await fetch("/api/auth/status");
         const data = await response.json();
+        window.__authStatus = data;
+
+        const signOutBtn = document.getElementById("signOutBtn");
+        if (signOutBtn) {
+            signOutBtn.style.display = data.authenticated ? "inline-block" : "none";
+            signOutBtn.title = data.authenticated ? ("Signed in as " + data.account.email) : "";
+        }
+        const connectEmail = document.getElementById("connectAccountEmail");
+        if (connectEmail && data.authenticated) connectEmail.innerText = data.account.email;
 
         const avatarEl = document.getElementById("senderAvatar");
         const nameEl = document.getElementById("senderName");
@@ -619,15 +676,19 @@ async function refreshSenderStatus() {
             photoLink.style.display = data.sender_photos ? "none" : "";
             disconnectBtn.style.display = "inline-block";
             showAuthGate(false);
+            if (window.applyReadMode) window.applyReadMode(data);
 
         } else {
             dot.classList.add("disconnected");
-            text.innerText = "Gmail not connected";
+            text.innerText = data.authenticated ? "Gmail not connected" : "Not signed in";
             avatarEl.innerHTML = Avatar.html("", "sm");
             nameEl.style.display = "none";
             photoLink.style.display = "none";
             disconnectBtn.style.display = "none";
-            showAuthGate(true);
+            if (window.applyReadMode) window.applyReadMode(data);
+            // Not signed in -> account panel; signed in but no Gmail -> connect panel.
+            // A reset link in the URL takes priority over both.
+            showAuthGate(true, null, data.authenticated ? "connect" : "account");
         }
 
     } catch (error) {
@@ -652,20 +713,20 @@ function continueWithGoogle() {
 
 async function disconnectGmail() {
 
-    if (!confirm("Disconnect this Gmail account? Scheduled emails and follow-ups will fail until you reconnect.")) {
+    if (!confirm("Disconnect this Gmail account? You stay signed in to AutoMail, but scheduled emails and follow-ups will fail until you connect a Gmail account again.")) {
         return;
     }
 
     try {
 
-        const response = await fetch("/api/auth/logout", { method: "POST" });
+        const response = await fetch("/api/auth/gmail/disconnect", { method: "POST" });
         const data = await response.json();
 
         if (!response.ok) {
             throw new Error(extractErrorMessage(data, "Failed to disconnect Gmail."));
         }
 
-        toast("Gmail disconnected.", "success");
+        toast("Gmail disconnected. Your AutoMail account and data are untouched.", "success");
 
     } catch (error) {
 
@@ -692,8 +753,12 @@ async function handleAuthRedirect() {
 
     if (result === "success") {
         toast(`Gmail connected: ${params.get("email")}`, "success");
+    } else if (result === "verified") {
+        toast("Email verified. Welcome to AutoMail!", "success");
+    } else if (result === "signed_in") {
+        toast("Signed in.", "success");
     } else {
-        showAuthGate(true, params.get("msg") || "Google sign-in failed.");
+        showAuthGate(true, params.get("msg") || "Sign-in failed.");
     }
 }
 
@@ -1027,7 +1092,7 @@ function displayBulkResults(data) {
 
 /* ---------- Tab switching ---------- */
 
-function switchTab(tab) {
+function switchTab(tab, fromHistory) {
     try {
         document.querySelectorAll(".nav-btn").forEach(btn => {
             btn.classList.toggle("active", btn.dataset.tab === tab);
@@ -1052,6 +1117,11 @@ function switchTab(tab) {
 
         showScreen(screens[tab] || "home");
         window.scrollTo({ top: 0, behavior: "smooth" });
+
+        // Browser Back/Forward: one history entry per tab switch.
+        if (!fromHistory && (window.history.state || {}).tab !== tab) {
+            window.history.pushState({ tab }, "", window.location.pathname + window.location.search + "#" + tab);
+        }
 
         if (loaders[tab]) {
             try {
@@ -1103,7 +1173,7 @@ function renderCampaignList(campaigns) {
 
 async function loadCampaigns() {
     const list = document.getElementById("campaignsList");
-    list.innerHTML = '<div class="loading-state"><p>Loading campaigns...</p></div>';
+    list.innerHTML = window.mailLoader("Loading campaigns…");
 
     try {
         const response = await fetch("/api/email/campaigns");
@@ -1114,13 +1184,7 @@ async function loadCampaigns() {
         }
 
         if (!data.campaigns || data.campaigns.length === 0) {
-            list.innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-icon">📧</div>
-                    <h3>No campaigns yet</h3>
-                    <p>Emails you send will appear here.</p>
-                </div>
-            `;
+            list.innerHTML = window.emptyEnvelope("No campaigns yet", "Emails you send will appear here.");
             return;
         }
 
@@ -1626,13 +1690,7 @@ function renderScheduleList(schedules) {
     const listEl = document.getElementById("scheduleList");
 
     if (!schedules || schedules.length === 0) {
-        listEl.innerHTML = `
-            <div class="empty-state">
-                <div class="empty-icon">🗓</div>
-                <h3>No scheduled emails</h3>
-                <p>Emails you schedule will appear here.</p>
-            </div>
-        `;
+        listEl.innerHTML = window.emptyEnvelope("No scheduled emails", "Emails you schedule will appear here.");
         return;
     }
 
@@ -1892,13 +1950,7 @@ function renderFollowupList(followups) {
     const listEl = document.getElementById("followupList");
 
     if (!followups || followups.length === 0) {
-        listEl.innerHTML = `
-            <div class="empty-state">
-                <div class="empty-icon">🔁</div>
-                <h3>No follow-up automations yet</h3>
-                <p>Enable follow-ups when composing or scheduling an email to see them here.</p>
-            </div>
-        `;
+        listEl.innerHTML = window.emptyEnvelope("No follow-up automations yet", "Enable follow-ups when composing or scheduling an email to see them here.");
         return;
     }
 
@@ -2185,13 +2237,7 @@ async function refreshHistorySilently() {
     const openContent = openDetailIds(list).filter(id => id.startsWith("content-"));
     const listChanged = applyIfChanged("campaigns", campaigns, list, () => {
         if (campaigns.length === 0) {
-            list.innerHTML = `
-                <div class="empty-state">
-                    <div class="empty-icon">📧</div>
-                    <h3>No campaigns yet</h3>
-                    <p>Emails you send will appear here.</p>
-                </div>
-            `;
+            list.innerHTML = window.emptyEnvelope("No campaigns yet", "Emails you send will appear here.");
         } else {
             renderCampaignList(campaigns);
         }
@@ -2259,7 +2305,11 @@ function startAutoRefresh() {
 
 document.addEventListener("DOMContentLoaded", () => {
 
-    refreshSenderStatus().then(handleAuthRedirect);
+    refreshSenderStatus().then(handleAuthRedirect).then(() => {
+        // Stay on the page the user was on after a refresh (tab is kept in the URL hash).
+        const t = tabFromHash();
+        if (t && t !== "home") switchTab(t, true);
+    });
     startAutoRefresh();
     updateContextCounter();
     updatePreviewEmptyState();
@@ -2300,4 +2350,33 @@ document.addEventListener("DOMContentLoaded", () => {
             });
         });
     }
+});
+
+
+/* ---------- Browser Back / Forward ---------- */
+
+const VALID_TABS = ["home", "compose", "bulk", "history", "schedule", "followups", "templates", "inbox", "sent", "replies", "analytics"];
+function tabFromHash() {
+    const t = (window.location.hash || "").replace(/^#/, "");
+    return VALID_TABS.includes(t) ? t : null;
+}
+window.history.replaceState({ tab: tabFromHash() || "home" }, "", window.location.href);
+window.addEventListener("popstate", (event) => {
+    const tab = (event.state && event.state.tab) || tabFromHash() || "home";
+    switchTab(tab, true);
+});
+
+/* Mobile: tap the avatar to open/close the account panel */
+document.addEventListener("click", (e) => {
+    const st = document.getElementById("senderStatus");
+    if (!st || window.innerWidth > 980) return;
+    if (e.target.closest("#senderStatus .av-wrap")) { st.classList.toggle("open"); return; }
+    if (!e.target.closest("#senderStatus")) st.classList.remove("open");
+});
+
+/* Fill static empty placeholders in the markup with the envelope illustration */
+document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".env-static").forEach(el => {
+        el.outerHTML = window.emptyEnvelope(el.dataset.title, el.dataset.desc);
+    });
 });

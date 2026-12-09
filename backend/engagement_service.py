@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from backend.gmail_auth import get_connected_email
+from backend.user_context import current_user
 from backend.models import Email
 from backend import email_status
 
@@ -70,7 +70,7 @@ def resolve_window(range_key: str, start: Optional[str], end: Optional[str], tzn
 
 def _scope(q, account: Optional[str]):
     # Only this account's emails (legacy rows with no owner are claimed by backfill).
-    return q.filter(Email.sender_email == account) if account else q.filter(False)
+    return q.filter(Email.owner_email == account) if account else q.filter(False)
 
 
 def _ts(e) -> datetime:
@@ -126,7 +126,7 @@ def _daterange(first: date, last: date):
 
 def build_engagement(db: Session, range_key="30d", start=None, end=None, tzname=None) -> dict:
     start_utc, end_utc, first, last, tz = resolve_window(range_key, start, end, tzname)
-    account = get_connected_email()
+    account = current_user()
     rows = _cohort(db, start_utc, end_utc, account)
 
     sent = [e for e in rows if e.status == "sent"]
@@ -204,7 +204,7 @@ def list_metric_emails(db: Session, metric: str, range_key, start, end, tzname, 
     if metric not in METRICS:
         raise RangeError(f"metric must be one of {', '.join(METRICS)}.")
     start_utc, end_utc, *_ = resolve_window(range_key, start, end, tzname)
-    rows = [e for e in _cohort(db, start_utc, end_utc, get_connected_email()) if _is(metric, e)]
+    rows = [e for e in _cohort(db, start_utc, end_utc, current_user()) if _is(metric, e)]
     page = max(1, page)
     sl = rows[(page - 1) * limit: page * limit]
     return {"success": True, "metric": metric, "total": len(rows), "page": page, "limit": limit,
@@ -213,7 +213,7 @@ def list_metric_emails(db: Session, metric: str, range_key, start, end, tzname, 
 
 def stamp(db: Session) -> dict:
     """Cheap change detector for auto-refresh: moves whenever a status event is recorded."""
-    account = get_connected_email()
+    account = current_user()
     s = _scope(db.query(func.max(Email.status_updated_at)), account).scalar()
     n = _scope(db.query(func.count(Email.id)), account).scalar()
     return {"as_of": _iso(s), "emails": n}

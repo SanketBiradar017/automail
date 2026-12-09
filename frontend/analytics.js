@@ -26,6 +26,7 @@
         note.textContent = "· checking Gmail for replies…";
         try {
             const p = params(); p.set("sync", sync);
+            if (opts.force) p.set("force", "true");
             const r = await fetch(`/api/analytics/overview?${p}`);
             const data = await r.json();
             if (!r.ok) throw new Error(extractErrorMessage(data, "Failed to load analytics."));
@@ -167,7 +168,7 @@
         const reload = () => window.loadAnalytics({ sync: false });
         $("anRange").addEventListener("change", reload);
         $("anKind").addEventListener("change", reload);
-        $("anRefresh").addEventListener("click", () => window.loadAnalytics());
+        $("anRefresh").addEventListener("click", () => window.loadAnalytics({ force: true }));
         $("anExportCampaigns").addEventListener("click", () => {
             location.href = `/api/analytics/export.csv?report=campaigns&${params()}`;
         });

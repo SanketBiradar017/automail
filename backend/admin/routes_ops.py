@@ -211,7 +211,7 @@ def followups(status: str = Query("", max_length=20), w: Win = Depends(win),
     owners = {}
     ids = [r.source_email_id for r in rows if r.source_email_id]
     if ids:
-        owners = dict(db.query(Email.id, Email.sender_email).filter(Email.id.in_(ids)).all())
+        owners = dict(db.query(Email.id, Email.owner_email).filter(Email.id.in_(ids)).all())
     return {"success": True, "range": w.meta(), "by_status": by_status, "followups_sent_total": int(sent_total),
             "series": w.series(created=w.bucket(created)), **meta,
             "items": [{"id": r.id, "user": owners.get(r.source_email_id), "recipient": mask_email(r.recipient_email),
@@ -252,12 +252,18 @@ def _check_gmail():
         return {**_gmail_cache["value"], "cached": True}
     from backend.gmail_auth import get_gmail_service, SenderNotAuthenticatedError
     t = time.perf_counter()
+    from backend.gmail_auth import list_connected_accounts
+    from backend.user_context import as_user
+    accounts = list_connected_accounts()
     try:
-        service, _ = get_gmail_service()
-        service.users().getProfile(userId="me").execute()
-        val = {"status": "ok", "latency_ms": round((time.perf_counter() - t) * 1000), "detail": "Gmail API reachable with the connected account."}
+        if not accounts:
+            raise SenderNotAuthenticatedError("no accounts")
+        with as_user(accounts[0][0]):   # health probe: any one customer's token is enough
+            service, _ = get_gmail_service()
+            service.users().getProfile(userId="me").execute()
+        val = {"status": "ok", "latency_ms": round((time.perf_counter() - t) * 1000), "detail": "Gmail API reachable (probed with one connected customer account)."}
     except SenderNotAuthenticatedError:
-        val = {"status": "no_account", "latency_ms": None, "detail": "No Gmail account is connected, so the API cannot be probed."}
+        val = {"status": "no_account", "latency_ms": None, "detail": "No customer has connected Gmail yet, so the API cannot be probed."}
     except Exception as exc:
         val = {"status": "down", "latency_ms": round((time.perf_counter() - t) * 1000), "error": redact(exc, 200)}
     _gmail_cache.update(at=time.time(), value=val)

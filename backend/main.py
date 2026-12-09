@@ -8,6 +8,7 @@ from backend.routes.email_routes import router
 from backend.routes.schedule_routes import router as schedule_router
 from backend.routes.followup_routes import router as followup_router
 from backend.routes.auth_routes import router as auth_router
+from backend.routes.account_routes import router as account_router
 from backend.routes.analytics_routes import router as analytics_router
 from backend.routes.reply_routes import router as reply_router
 from backend.routes.inbox_routes import router as inbox_router
@@ -21,12 +22,26 @@ from backend.admin.routes_ops import router as admin_ops_router
 from backend.admin import telemetry
 from backend.admin.security import bootstrap_first_admin
 from backend.scheduler import start_scheduler, shutdown_scheduler
+from backend.sessions import SessionMiddleware
+from backend.gmail_auth import ReadScopeRequiredError
+from backend.tenancy import legacy_owner_email
 
+
+from backend import config as _config
+
+if _config.IS_PRODUCTION:
+    _problems = _config.production_problems()
+    if _problems:
+        raise RuntimeError("Refusing to start in production:\n - " + "\n - ".join(_problems))
 
 app = FastAPI(
     title="MailGenie AI",
     description="AI-powered Gmail Email Automation",
-    version="1.0.0"
+    version="1.0.0",
+    # No public API docs/schema in production.
+    docs_url=None if _config.IS_PRODUCTION else "/docs",
+    redoc_url=None if _config.IS_PRODUCTION else "/redoc",
+    openapi_url=None if _config.IS_PRODUCTION else "/openapi.json",
 )
 
 init_db()
@@ -36,6 +51,7 @@ app.include_router(router)
 app.include_router(schedule_router)
 app.include_router(followup_router)
 app.include_router(auth_router)
+app.include_router(account_router)
 app.include_router(analytics_router)
 app.include_router(reply_router)
 app.include_router(inbox_router)
@@ -51,11 +67,10 @@ app.include_router(admin_ops_router)
 def _on_startup():
     try:  # give pre-existing emails their status events (idempotent, no network)
         from backend.database import SessionLocal
-        from backend.gmail_auth import get_connected_email
         from backend import email_status
         _db = SessionLocal()
         try:
-            email_status.backfill(_db, get_connected_email())
+            email_status.backfill(_db, legacy_owner_email(_db))
         finally:
             _db.close()
     except Exception as exc:
@@ -78,6 +93,11 @@ def _on_shutdown():
     shutdown_scheduler()
 
 
+@app.exception_handler(ReadScopeRequiredError)
+async def _read_scope_required(request, exc):
+    return JSONResponse({"detail": str(exc), "code": "read_scope_required"}, status_code=403)
+
+
 @app.exception_handler(Exception)
 async def _unhandled(request, exc):
     telemetry.record_error("ERROR", "unhandled", f"{type(exc).__name__}: {exc}", path=request.url.path, status_code=500, exc=exc)
@@ -93,12 +113,27 @@ async def _log_server_errors(request, call_next):
     return response
 
 
+@app.middleware("http")
+async def _security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if _config.IS_PRODUCTION:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"  # independent of the working directory
 
 
 @app.get("/healthz", include_in_schema=False)
 def healthz():
     return {"status": "ok"}
+
+
+app.add_middleware(SessionMiddleware)
 
 
 app.mount(
@@ -114,6 +149,16 @@ def home():
     return FileResponse(
         FRONTEND_DIR / "index.html"
     )
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy_page():
+    return FileResponse(FRONTEND_DIR / "legal" / "privacy.html")
+
+
+@app.get("/terms", include_in_schema=False)
+def terms_page():
+    return FileResponse(FRONTEND_DIR / "legal" / "terms.html")
 
 
 @app.get("/admin", include_in_schema=False)

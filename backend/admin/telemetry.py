@@ -44,10 +44,10 @@ def _session():
 def log_ai_call(feature: str, model: str, usage: Optional[dict], latency_ms: int,
                 success: bool, error: Optional[str] = None):
     try:
-        from backend.gmail_auth import get_connected_email
+        from backend.user_context import current_user
         user = None
         try:
-            user = get_connected_email()
+            user = current_user()
         except Exception:
             pass
         usage = usage or {}
@@ -227,8 +227,8 @@ def backfill_users():
             have = {e for (e,) in db.query(AppUser.email).all()}
             found = {}
             for acc in db.query(GmailAccount).all():
-                found[acc.email] = (acc.display_name, acc.connected_at)
-            for (e,) in db.query(Email.sender_email).filter(Email.sender_email.isnot(None)).distinct().all():
+                found[acc.owner_email or acc.email] = (acc.display_name, acc.connected_at)
+            for (e,) in db.query(Email.owner_email).filter(Email.owner_email.isnot(None)).distinct().all():
                 found.setdefault(e, (None, None))
             for email, (name, since) in found.items():
                 if email not in have:

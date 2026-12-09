@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.database import get_db
 from backend.gemini_service import generate_from_template, TEMPLATE_TONES
-from backend.gmail_auth import get_connected_email
+from backend.user_context import current_user
 from backend.models import EmailTemplate, TemplateFavorite
 from backend.template_library import (
     ALL_CATEGORIES, BUILTINS, BUILTIN_BY_KEY, CATEGORIES, extract_variables, substitute,
@@ -16,10 +16,10 @@ router = APIRouter(prefix="/api/templates", tags=["Templates"])
 
 
 def current_owner() -> str:
-    """User identity = the connected Gmail account (same auth as the rest of the app)."""
-    email = get_connected_email()
+    """User identity = the signed-in AutoMail account."""
+    email = current_user()
     if not email:
-        raise HTTPException(status_code=401, detail="No Gmail account connected. Please connect your Gmail account.")
+        raise HTTPException(status_code=401, detail="Not signed in. Please sign in to AutoMail.")
     return email.lower()
 
 

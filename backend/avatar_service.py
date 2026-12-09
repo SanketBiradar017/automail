@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from backend.user_context import current_user
 from backend.gmail_auth import (
     SenderNotAuthenticatedError,
     get_account_profile,
@@ -37,9 +38,15 @@ MAX_IMAGE_BYTES = 1_000_000
 ALLOWED_HOSTS = ("googleusercontent.com", "ggpht.com")
 
 _lock = threading.Lock()
-_urls: Dict[str, Tuple[Optional[str], float]] = {}          # email -> (url|None, expires_at)
-_images: Dict[str, Tuple[bytes, str, float]] = {}           # email -> (bytes, ctype, expires_at)
-_warmed_for: Optional[str] = None
+_urls: Dict[Tuple[str, str], Tuple[Optional[str], float]] = {}   # (account, email) -> (url|None, expires_at)
+_images: Dict[Tuple[str, str], Tuple[bytes, str, float]] = {}   # (account, email) -> (bytes, ctype, expires_at)
+_warmed: set = set()   # accounts already warmed
+
+
+def _k(email: str) -> Tuple[str, str]:
+    """Cache key scoped to the signed-in user: one customer's contact lookups
+    must never answer for another."""
+    return (current_user() or "", email)
 
 
 def normalize(value: str) -> str:
@@ -83,8 +90,7 @@ def _people_photo(token: str, endpoint: str, email: str) -> Optional[str]:
 def _warm(token: str, account: str):
     """The People search endpoints return empty on the very first call for a
     user until a warm-up request has been made."""
-    global _warmed_for
-    if _warmed_for == account:
+    if account in _warmed:
         return
     for ep in ("https://people.googleapis.com/v1/people:searchContacts",
                "https://people.googleapis.com/v1/otherContacts:search"):
@@ -93,7 +99,7 @@ def _warm(token: str, account: str):
                          headers={"Authorization": f"Bearer {token}"}, timeout=8)
         except requests.RequestException:
             pass
-    _warmed_for = account
+    _warmed.add(account)
 
 
 def _lookup(email: str, creds, account: str, scopes: set) -> Tuple[Optional[str], float]:
@@ -123,7 +129,7 @@ def _lookup(email: str, creds, account: str, scopes: set) -> Tuple[Optional[str]
 
 def photo_url_for(email: str) -> Optional[str]:
     with _lock:
-        hit = _urls.get(email)
+        hit = _urls.get(_k(email))
     if hit and hit[1] > time.time():
         return hit[0]
     return None
@@ -142,7 +148,7 @@ def resolve(emails) -> Dict[str, bool]:
 
     now = time.time()
     with _lock:
-        missing = [e for e in wanted if e not in _urls or _urls[e][1] <= now]
+        missing = [e for e in wanted if _k(e) not in _urls or _urls[_k(e)][1] <= now]
 
     if missing:
         try:
@@ -163,10 +169,10 @@ def resolve(emails) -> Dict[str, bool]:
             results = list(pool.map(lambda e: (e, _lookup(e, creds, account, scopes)), missing))
         with _lock:
             for e, val in results:
-                _urls[e] = val
+                _urls[_k(e)] = val
 
     with _lock:
-        return {e: bool(_urls.get(e, (None, 0))[0]) for e in wanted}
+        return {e: bool(_urls.get(_k(e), (None, 0))[0]) for e in wanted}
 
 
 def photo_bytes(email: str) -> Optional[Tuple[bytes, str]]:
@@ -175,7 +181,7 @@ def photo_bytes(email: str) -> Optional[Tuple[bytes, str]]:
         return None
     now = time.time()
     with _lock:
-        cached = _images.get(n)
+        cached = _images.get(_k(n))
     if cached and cached[2] > now:
         return cached[0], cached[1]
 
@@ -194,19 +200,18 @@ def photo_bytes(email: str) -> Optional[Tuple[bytes, str]]:
     except Exception:
         # Expired/invalid URL: drop it so the next resolve() refetches.
         with _lock:
-            _urls.pop(n, None)
+            _urls.pop(_k(n), None)
         return None
 
     with _lock:
         if len(_images) >= IMAGE_CACHE_MAX:
             _images.pop(next(iter(_images)))
-        _images[n] = (r.content, ctype, now + POSITIVE_TTL)
+        _images[_k(n)] = (r.content, ctype, now + POSITIVE_TTL)
     return r.content, ctype
 
 
 def clear_cache():
-    global _warmed_for
     with _lock:
         _urls.clear()
         _images.clear()
-    _warmed_for = None
+    _warmed.clear()

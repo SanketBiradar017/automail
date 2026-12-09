@@ -20,11 +20,16 @@ _NO_AFC = AutomaticFunctionCallingConfig(disable=True)
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
 
-MODEL_NAME = "gemini-3.6-flash"
+MODEL_NAME = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
+
+
+# Extended "thinking" made plain email drafting take 30-60 s. Off (0) by default;
+# raise GEMINI_THINKING_BUDGET (tokens) or set -1 for dynamic if you want deeper replies.
+THINKING_BUDGET = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
 
 
 def _build_llm(key):
-    return ChatGoogleGenerativeAI(model=MODEL_NAME, google_api_key=key)
+    return ChatGoogleGenerativeAI(model=MODEL_NAME, google_api_key=key, thinking_budget=THINKING_BUDGET)
 
 
 # Initialize Gemini. A missing key no longer stops the app from starting: an
@@ -74,6 +79,8 @@ def generate_email(
     subject: str,
     context: str
 ) -> str:
+
+    recipient_name = (recipient_name or "").strip() or "there"
 
     prompt = f"""
 You are a professional email writing assistant.
@@ -152,6 +159,7 @@ def generate_followup_email(
         )
         previous_section = f"\nPrevious follow-ups already sent (do not repeat their wording):\n{numbered}\n"
 
+    recipient_name = (recipient_name or "").strip() or "there"
     is_last = followup_number >= max_follow_ups
 
     prompt = f"""

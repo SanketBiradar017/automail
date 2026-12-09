@@ -11,6 +11,8 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
+from backend.gmail_auth import ensure_read_access
+from backend.tenancy import scoped
 from backend.database import get_db
 from backend.models import ScheduledEmail
 from backend.routes.email_routes import AttachmentItem, _validate_email_list
@@ -192,6 +194,9 @@ def create_schedule(request: ScheduleCreateRequest, db: Session = Depends(get_db
     if not request.save_as_draft and not request.scheduled_at:
         raise HTTPException(status_code=422, detail="scheduled_at is required unless save_as_draft is true.")
 
+    if request.enable_followup:
+        ensure_read_access()
+
     schedule = ScheduledEmail(
         recipient_email=request.recipient,
         recipient_name=request.recipient_name or "",
@@ -228,7 +233,7 @@ def create_schedule(request: ScheduleCreateRequest, db: Session = Depends(get_db
 
 @router.get("")
 def list_schedules(status: Optional[str] = None, db: Session = Depends(get_db)):
-    query = db.query(ScheduledEmail)
+    query = scoped(db, ScheduledEmail)
     if status:
         if status not in STATUSES:
             raise HTTPException(status_code=422, detail=f"status must be one of {sorted(STATUSES)}")
@@ -240,7 +245,7 @@ def list_schedules(status: Optional[str] = None, db: Session = Depends(get_db)):
 
 @router.get("/{schedule_id}")
 def get_schedule(schedule_id: int, db: Session = Depends(get_db)):
-    schedule = db.query(ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
+    schedule = scoped(db, ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Scheduled email not found")
     return {"success": True, "schedule": _serialize(schedule)}
@@ -248,7 +253,7 @@ def get_schedule(schedule_id: int, db: Session = Depends(get_db)):
 
 @router.put("/{schedule_id}")
 def update_schedule(schedule_id: int, request: ScheduleUpdateRequest, db: Session = Depends(get_db)):
-    schedule = db.query(ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
+    schedule = scoped(db, ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Scheduled email not found")
 
@@ -288,6 +293,8 @@ def update_schedule(schedule_id: int, request: ScheduleUpdateRequest, db: Sessio
     if "timezone" in fields_set:
         schedule.timezone = request.timezone
     if "enable_followup" in fields_set:
+        if request.enable_followup:
+            ensure_read_access()
         schedule.enable_followup = request.enable_followup
     if "followup_wait_hours" in fields_set:
         schedule.followup_wait_hours = request.followup_wait_hours
@@ -323,7 +330,7 @@ def update_schedule(schedule_id: int, request: ScheduleUpdateRequest, db: Sessio
 
 @router.post("/{schedule_id}/cancel")
 def cancel_schedule(schedule_id: int, db: Session = Depends(get_db)):
-    schedule = db.query(ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
+    schedule = scoped(db, ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Scheduled email not found")
 
@@ -340,7 +347,7 @@ def cancel_schedule(schedule_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{schedule_id}/retry")
 def retry_schedule(schedule_id: int, db: Session = Depends(get_db)):
-    schedule = db.query(ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
+    schedule = scoped(db, ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Scheduled email not found")
 
@@ -357,7 +364,7 @@ def retry_schedule(schedule_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{schedule_id}/duplicate")
 def duplicate_schedule(schedule_id: int, db: Session = Depends(get_db)):
-    original = db.query(ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
+    original = scoped(db, ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
     if not original:
         raise HTTPException(status_code=404, detail="Scheduled email not found")
 
@@ -393,7 +400,7 @@ def duplicate_schedule(schedule_id: int, db: Session = Depends(get_db)):
 
 @router.delete("/{schedule_id}")
 def delete_schedule(schedule_id: int, db: Session = Depends(get_db)):
-    schedule = db.query(ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
+    schedule = scoped(db, ScheduledEmail).filter(ScheduledEmail.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Scheduled email not found")
 

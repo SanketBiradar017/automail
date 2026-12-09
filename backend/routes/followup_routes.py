@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from backend.tenancy import scoped
 from backend.database import get_db
 from backend.models import FollowUpSequence
 from backend.followup_service import (
@@ -36,7 +37,7 @@ def _tracking_for(db, seq):
     from backend import email_status
     if not seq.source_email_id:
         return None
-    e = db.query(Email).filter(Email.id == seq.source_email_id).first()
+    e = scoped(db, Email).filter(Email.id == seq.source_email_id).first()
     return email_status.status_payload(e) if e else None
 
 
@@ -69,7 +70,7 @@ def _serialize(seq: FollowUpSequence, db=None) -> dict:
 
 @router.get("")
 def list_followups(status: Optional[str] = None, db: Session = Depends(get_db)):
-    query = db.query(FollowUpSequence)
+    query = scoped(db, FollowUpSequence)
     if status:
         if status not in STATUSES:
             raise HTTPException(status_code=422, detail=f"status must be one of {sorted(STATUSES)}")
@@ -84,14 +85,16 @@ def get_followup_reply(followup_id: int, db: Session = Depends(get_db)):
     """The reply(ies) the recipient sent after the original email - i.e. what
     stopped the follow-ups. Read live from Gmail; nothing is stored."""
     from backend.gmail_inbox import get_thread, strip_quoted
-    from backend.gmail_auth import SenderNotAuthenticatedError
+    from backend.gmail_auth import SenderNotAuthenticatedError, ReadScopeRequiredError
 
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up not found")
 
     try:
         thread = get_thread(seq.thread_id)
+    except ReadScopeRequiredError:
+        raise
     except SenderNotAuthenticatedError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
     except Exception as exc:
@@ -123,7 +126,7 @@ def get_followup_reply(followup_id: int, db: Session = Depends(get_db)):
 
 @router.get("/{followup_id}")
 def get_followup(followup_id: int, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
     return {"success": True, "followup": _serialize(seq, db)}
@@ -131,7 +134,7 @@ def get_followup(followup_id: int, db: Session = Depends(get_db)):
 
 @router.put("/{followup_id}")
 def update_followup(followup_id: int, request: FollowUpUpdateRequest, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
 
@@ -162,7 +165,7 @@ def update_followup(followup_id: int, request: FollowUpUpdateRequest, db: Sessio
 
 @router.post("/{followup_id}/pause")
 def pause_followup(followup_id: int, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
 
@@ -180,7 +183,7 @@ def pause_followup(followup_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{followup_id}/resume")
 def resume_followup(followup_id: int, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
 
@@ -203,7 +206,7 @@ def resume_followup(followup_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{followup_id}/cancel")
 def cancel_followup(followup_id: int, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
 
@@ -221,7 +224,7 @@ def cancel_followup(followup_id: int, db: Session = Depends(get_db)):
 
 @router.post("/{followup_id}/retry")
 def retry_followup(followup_id: int, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
 
@@ -238,7 +241,7 @@ def retry_followup(followup_id: int, db: Session = Depends(get_db)):
 
 @router.delete("/{followup_id}")
 def delete_followup(followup_id: int, db: Session = Depends(get_db)):
-    seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
+    seq = scoped(db, FollowUpSequence).filter(FollowUpSequence.id == followup_id).first()
     if not seq:
         raise HTTPException(status_code=404, detail="Follow-up sequence not found")
 

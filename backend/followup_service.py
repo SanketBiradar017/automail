@@ -4,6 +4,8 @@ from datetime import datetime, timedelta
 from apscheduler.triggers.date import DateTrigger
 
 from backend.database import SessionLocal
+from backend.gmail_auth import ensure_read_access, ReadScopeRequiredError, SenderNotAuthenticatedError
+from backend.user_context import as_user
 from backend.models import FollowUpSequence
 from backend.scheduler import scheduler
 from backend.gmail_sender import (
@@ -106,6 +108,8 @@ def _notify_followup_failed(seq_id, exc):
 
 
 def process_followup_check(sequence_id: int):
+    """APScheduler entry point. Runs with the owning customer's Gmail
+    credentials (owner read from the row)."""
     db = SessionLocal()
     try:
         seq = db.query(FollowUpSequence).filter(FollowUpSequence.id == sequence_id).first()
@@ -113,75 +117,102 @@ def process_followup_check(sequence_id: int):
         if not seq or seq.status in ("cancelled", "stopped", "replied"):
             return
 
-        seq.status = "due"
-        seq.last_checked_at = datetime.utcnow()
-        db.commit()
-
-        try:
-            replied = thread_has_reply(seq.thread_id, after=seq.original_sent_at)
-        except Exception as exc:
+        if not seq.owner_email:
             seq.status = "failed"
-            seq.last_error = str(exc)
-            _notify_followup_failed(seq.id, exc)
-            db.commit()
-            return
-
-        if replied:
-            seq.status = "replied"
+            seq.last_error = "This follow-up has no owner account; nothing was sent."
             seq.job_id = None
             db.commit()
             return
+
+        with as_user(seq.owner_email):
+            _process_for_owner(db, seq)
+    finally:
+        db.close()
+
+
+def _process_for_owner(db, seq: FollowUpSequence):
+    try:
+        ensure_read_access()
+    except ReadScopeRequiredError as exc:
+        # Without read access replies can't be detected, so never send: the
+        # contact may already have answered. Resumes after the user reconnects.
+        seq.status = "paused"
+        seq.last_error = str(exc)
+        seq.job_id = None
+        db.commit()
+        return
+    except SenderNotAuthenticatedError as exc:
+        seq.status = "failed"
+        seq.last_error = str(exc)
+        db.commit()
+        return
+
+    seq.status = "due"
+    seq.last_checked_at = datetime.utcnow()
+    db.commit()
+
+    try:
+        replied = thread_has_reply(seq.thread_id, after=seq.original_sent_at)
+    except Exception as exc:
+        seq.status = "failed"
+        seq.last_error = str(exc)
+        _notify_followup_failed(seq.id, exc)
+        db.commit()
+        return
+
+    if replied:
+        seq.status = "replied"
+        seq.job_id = None
+        db.commit()
+        return
+
+    if seq.follow_ups_sent >= seq.max_follow_ups:
+        seq.status = "sent"
+        seq.job_id = None
+        db.commit()
+        return
+
+    previous = json.loads(seq.previous_followup_bodies or "[]")
+
+    try:
+        followup_body = generate_followup_email(
+            recipient_name=seq.recipient_name or "there",
+            original_subject=seq.original_subject,
+            original_body=seq.original_body,
+            previous_followups=previous,
+            followup_number=seq.follow_ups_sent + 1,
+            max_follow_ups=seq.max_follow_ups
+        )
+
+        send_followup_email(
+            thread_id=seq.thread_id,
+            in_reply_to_header=seq.original_message_id_header,
+            recipient=seq.recipient_email,
+            subject=seq.original_subject,
+            body=followup_body
+        )
+
+        if not seq.first_followup_at:
+            seq.first_followup_at = datetime.utcnow()
+        seq.follow_ups_sent += 1
+        previous.append(followup_body)
+        seq.previous_followup_bodies = json.dumps(previous)
+        seq.last_error = None
 
         if seq.follow_ups_sent >= seq.max_follow_ups:
             seq.status = "sent"
             seq.job_id = None
             db.commit()
-            return
-
-        previous = json.loads(seq.previous_followup_bodies or "[]")
-
-        try:
-            followup_body = generate_followup_email(
-                recipient_name=seq.recipient_name or "there",
-                original_subject=seq.original_subject,
-                original_body=seq.original_body,
-                previous_followups=previous,
-                followup_number=seq.follow_ups_sent + 1,
-                max_follow_ups=seq.max_follow_ups
-            )
-
-            send_followup_email(
-                thread_id=seq.thread_id,
-                in_reply_to_header=seq.original_message_id_header,
-                recipient=seq.recipient_email,
-                subject=seq.original_subject,
-                body=followup_body
-            )
-
-            if not seq.first_followup_at:
-                seq.first_followup_at = datetime.utcnow()
-            seq.follow_ups_sent += 1
-            previous.append(followup_body)
-            seq.previous_followup_bodies = json.dumps(previous)
-            seq.last_error = None
-
-            if seq.follow_ups_sent >= seq.max_follow_ups:
-                seq.status = "sent"
-                seq.job_id = None
-                db.commit()
-            else:
-                seq.status = "waiting"
-                seq.next_action_at = datetime.utcnow() + timedelta(hours=seq.interval_hours)
-                db.commit()
-
-                new_job_id = register_followup_job(seq)
-                seq.job_id = new_job_id
-                db.commit()
-
-        except Exception as exc:
-            seq.status = "failed"
-            seq.last_error = str(exc)
+        else:
+            seq.status = "waiting"
+            seq.next_action_at = datetime.utcnow() + timedelta(hours=seq.interval_hours)
             db.commit()
 
-    finally:
-        db.close()
+            new_job_id = register_followup_job(seq)
+            seq.job_id = new_job_id
+            db.commit()
+
+    except Exception as exc:
+        seq.status = "failed"
+        seq.last_error = str(exc)
+        db.commit()

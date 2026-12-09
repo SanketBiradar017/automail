@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from googleapiclient.errors import HttpError
 
+from backend.tenancy import scoped
 from backend import gmail_inbox as inbox
 from backend import email_status
 from backend.database import get_db
@@ -76,7 +77,7 @@ def list_messages(
     if folder == "sent" and items:
         # Attach delivery status to threads that AutoMail itself sent.
         by_thread = {}
-        rows = db.query(Email).filter(Email.thread_id.in_([t["thread_id"] for t in items])).all()
+        rows = scoped(db, Email).filter(Email.thread_id.in_([t["thread_id"] for t in items])).all()
         for e in rows:
             by_thread.setdefault(e.thread_id, e)
         for t in items:

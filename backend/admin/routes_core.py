@@ -98,8 +98,8 @@ def overview(w: Win = Depends(win), db: Session = Depends(get_db)):
             d = at.replace(tzinfo=timezone.utc).astimezone(w.tz).date()
             rev_by_day[d] = rev_by_day.get(d, 0) + cents
 
-    active_senders = {r[0] for r in db.query(Email.sender_email).filter(
-        Email.sender_email.isnot(None), Email.status == "sent", in_win).distinct().all()}
+    active_senders = {r[0] for r in db.query(Email.owner_email).filter(
+        Email.owner_email.isnot(None), Email.status == "sent", in_win).distinct().all()}
     active_login = {r[0] for r in db.query(AppUser.email).filter(
         AppUser.last_login_at >= w.start_utc, AppUser.last_login_at < w.end_utc).all()}
 
@@ -138,8 +138,8 @@ def overview(w: Win = Depends(win), db: Session = Depends(get_db)):
 def _sub_counts(db, emails):
     if not emails:
         return {}
-    rows = db.query(Email.sender_email, Email.status, func.count(Email.id), func.max(_email_ts())).filter(
-        Email.sender_email.in_(emails)).group_by(Email.sender_email, Email.status).all()
+    rows = db.query(Email.owner_email, Email.status, func.count(Email.id), func.max(_email_ts())).filter(
+        Email.owner_email.in_(emails)).group_by(Email.owner_email, Email.status).all()
     out = {e: {"sent": 0, "failed": 0, "last_sent_at": None} for e in emails}
     for e, st, n, last in rows:
         if st in ("sent", "failed"):
@@ -161,14 +161,14 @@ def users(search: str = Query("", max_length=100), status: str = Query("", patte
         q = q.filter(or_(AppUser.email.ilike(like(search.strip()), escape="\\"), AppUser.name.ilike(like(search.strip()), escape="\\")))
     if status:
         q = q.filter(AppUser.status == status)
-    connected_emails = db.query(GmailAccount.email)
+    connected_emails = db.query(GmailAccount.owner_email)
     if gmail == "connected":
         q = q.filter(AppUser.email.in_(connected_emails))
     elif gmail == "disconnected":
         q = q.filter(~AppUser.email.in_(connected_emails))
     total = q.count()
     if sort == "emails":
-        agg = db.query(Email.sender_email.label("e"), func.count(Email.id).label("n")).group_by(Email.sender_email).subquery()
+        agg = db.query(Email.owner_email.label("e"), func.count(Email.id).label("n")).group_by(Email.owner_email).subquery()
         q = q.outerjoin(agg, agg.c.e == AppUser.email)
         col = func.coalesce(agg.c.n, 0)
     else:
@@ -176,7 +176,7 @@ def users(search: str = Query("", max_length=100), status: str = Query("", patte
     q = q.order_by(col.asc() if direction == "asc" else col.desc(), AppUser.id.desc())
     rows, meta = paginate(q, page, page_size, total)
     counts = _sub_counts(db, [u.email for u in rows])
-    connected = {e for (e,) in db.query(GmailAccount.email).filter(GmailAccount.email.in_([u.email for u in rows] or [""])).all()}
+    connected = {e for (e,) in db.query(GmailAccount.owner_email).filter(GmailAccount.owner_email.in_([u.email for u in rows] or [""])).all()}
     return {"success": True, **meta, "users": [{
         "id": u.id, "email": u.email, "name": u.name, "status": u.status, "created_at": iso(u.created_at),
         "last_login_at": iso(u.last_login_at), "gmail_connected": u.email in connected,
@@ -202,18 +202,18 @@ def gmail_state(acc: Optional[GmailAccount]) -> str:
 @router.get("/users/{uid}")
 def user_detail(uid: int, db: Session = Depends(get_db)):
     u = _user_or_404(db, uid)
-    acc = db.query(GmailAccount).filter(GmailAccount.email == u.email).first()
+    acc = db.query(GmailAccount).filter(GmailAccount.owner_email == u.email).first()
     c = _sub_counts(db, [u.email])[u.email]
-    st = dict(db.query(Email.status, func.count(Email.id)).filter(Email.sender_email == u.email).group_by(Email.status).all())
-    replied = db.query(func.count(Email.id)).filter(Email.sender_email == u.email, Email.replied_at.isnot(None)).scalar()
-    bounced = db.query(func.count(Email.id)).filter(Email.sender_email == u.email, Email.bounced_at.isnot(None)).scalar()
+    st = dict(db.query(Email.status, func.count(Email.id)).filter(Email.owner_email == u.email).group_by(Email.status).all())
+    replied = db.query(func.count(Email.id)).filter(Email.owner_email == u.email, Email.replied_at.isnot(None)).scalar()
+    bounced = db.query(func.count(Email.id)).filter(Email.owner_email == u.email, Email.bounced_at.isnot(None)).scalar()
     ai = db.query(func.count(AIUsageLog.id), func.coalesce(func.sum(AIUsageLog.input_tokens), 0),
                   func.coalesce(func.sum(AIUsageLog.output_tokens), 0)).filter(AIUsageLog.user_email == u.email).one()
     sub = (db.query(Subscription, Plan).join(Plan, Plan.id == Subscription.plan_id)
            .filter(Subscription.user_id == u.id).order_by(Subscription.started_at.desc()).first())
     pays = db.query(Payment).filter(Payment.user_id == u.id).order_by(Payment.created_at.desc()).limit(10).all()
     recent = (db.query(Email, EmailCampaign.name).join(EmailCampaign, EmailCampaign.id == Email.campaign_id)
-              .filter(Email.sender_email == u.email).order_by(_email_ts().desc()).limit(10).all())
+              .filter(Email.owner_email == u.email).order_by(_email_ts().desc()).limit(10).all())
     log = db.query(AuditLog).filter(AuditLog.target_type == "user", AuditLog.target_id == str(u.id)).order_by(AuditLog.id.desc()).limit(10).all()
     return {"success": True, "user": {
         "id": u.id, "email": u.email, "name": u.name, "status": u.status, "suspended_at": iso(u.suspended_at),
@@ -262,7 +262,7 @@ def reactivate_user(uid: int, request: Request, admin: AdminUser = Depends(sec.r
 def disconnect_user_gmail(uid: int, request: Request, admin: AdminUser = Depends(sec.require("admin")), db: Session = Depends(get_db)):
     """Removes the stored Gmail credentials (the user must sign in again). Tokens are deleted, never shown."""
     u = _user_or_404(db, uid)
-    n = db.query(GmailAccount).filter(GmailAccount.email == u.email).delete()
+    n = db.query(GmailAccount).filter(GmailAccount.owner_email == u.email).delete()
     u.gmail_disconnected_at = datetime.utcnow()
     audit(db, admin, "user.disconnect_gmail", "user", u.id, f"removed={n}", sec.client_ip(request))
     db.commit()
@@ -301,9 +301,9 @@ def emails(source: str = Query("sent", pattern="^(sent|scheduled)$"), status: st
         elif status == "bounced":
             q = q.filter(Email.bounced_at.isnot(None))
         if s:
-            q = q.filter(or_(Email.sender_email.ilike(like(s), escape="\\"), Email.recipient_email.ilike(like(s), escape="\\")))
+            q = q.filter(or_(Email.owner_email.ilike(like(s), escape="\\"), Email.recipient_email.ilike(like(s), escape="\\")))
         rows, meta = paginate(q.order_by(ts.desc(), Email.id.desc()), page, page_size)
-        items = [{"id": e.id, "user": e.sender_email, "recipient": mask_email(e.recipient_email), "kind": _kind(name),
+        items = [{"id": e.id, "user": e.owner_email, "recipient": mask_email(e.recipient_email), "kind": _kind(name),
                   "status": email_status.derive_status(e), "at": iso(e.sent_at or e.created_at),
                   "attachments": len(__import__("json").loads(e.attachment_names)) if e.attachment_names else 0,
                   "error": redact(e.error_message, 300) if e.status == "failed" else None} for e, name in rows]
@@ -325,7 +325,7 @@ def emails(source: str = Query("sent", pattern="^(sent|scheduled)$"), status: st
 
 @router.get("/gmail")
 def gmail_connections(db: Session = Depends(get_db)):
-    accounts = {a.email: a for a in db.query(GmailAccount).all()}
+    accounts = {a.owner_email: a for a in db.query(GmailAccount).all() if a.owner_email}
     users_ = db.query(AppUser).order_by(AppUser.last_login_at.desc().nullslast()).limit(500).all()
     rows, seen = [], set()
     for u in users_:

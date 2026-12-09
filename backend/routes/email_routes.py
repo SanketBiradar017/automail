@@ -8,10 +8,12 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 from googleapiclient.errors import HttpError
 
+from backend.tenancy import scoped
 from backend.gemini_service import generate_email
 from backend.gmail_sender import send_email, send_bulk_emails
 from backend.gmail_auth import (
     get_connected_email,
+    ensure_read_access,
     SenderNotAuthenticatedError,
     GmailVerificationError
 )
@@ -66,7 +68,7 @@ class AttachmentItem(BaseModel):
 # Request for generating an email
 class EmailGenerateRequest(BaseModel):
     recipient: str
-    recipient_name: str
+    recipient_name: Optional[str] = ""
     subject: str
     context: str
 
@@ -172,6 +174,9 @@ def send(request: EmailSendRequest, db: Session = Depends(get_db)):
             status_code=401,
             detail="No Gmail account connected. Please connect your Gmail account."
         )
+
+    if getattr(request, "enable_followup", False):
+        ensure_read_access()
 
     campaign = EmailCampaign(
         name=f"Single: {request.subject}"[:255],
@@ -293,6 +298,9 @@ def send_bulk(
             detail="No Gmail account connected. Please connect your Gmail account."
         )
 
+    if getattr(request, "enable_followup", False):
+        ensure_read_access()
+
     try:
         campaign = EmailCampaign(
             name=request.campaign_name,
@@ -380,7 +388,7 @@ def send_bulk(
 
 @router.get("/campaigns")
 def list_campaigns(db: Session = Depends(get_db)):
-    campaigns = db.query(EmailCampaign).all()
+    campaigns = scoped(db, EmailCampaign).all()
     return {
         "success": True,
         "campaigns": [
@@ -400,7 +408,7 @@ def list_campaigns(db: Session = Depends(get_db)):
 
 @router.get("/campaigns/{campaign_id}")
 def get_campaign(campaign_id: int, db: Session = Depends(get_db)):
-    campaign = db.query(EmailCampaign).filter(
+    campaign = scoped(db, EmailCampaign).filter(
         EmailCampaign.id == campaign_id
     ).first()
 
@@ -437,7 +445,7 @@ def get_campaign(campaign_id: int, db: Session = Depends(get_db)):
 
 @router.delete("/campaigns/{campaign_id}")
 def delete_campaign(campaign_id: int, db: Session = Depends(get_db)):
-    campaign = db.query(EmailCampaign).filter(
+    campaign = scoped(db, EmailCampaign).filter(
         EmailCampaign.id == campaign_id
     ).first()
 
@@ -455,7 +463,7 @@ def delete_campaign(campaign_id: int, db: Session = Depends(get_db)):
 
 @router.delete("/emails/{email_id}")
 def delete_email(email_id: int, db: Session = Depends(get_db)):
-    email = db.query(Email).filter(Email.id == email_id).first()
+    email = scoped(db, Email).filter(Email.id == email_id).first()
 
     if not email:
         raise HTTPException(status_code=404, detail="Email not found")

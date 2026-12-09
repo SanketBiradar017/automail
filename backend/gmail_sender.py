@@ -174,7 +174,7 @@ def get_message_id_header(gmail_message_id: str) -> Optional[str]:
     """Fetches the RFC822 'Message-ID' header for a message we sent, so a
     later follow-up can thread properly via In-Reply-To/References."""
 
-    service, sender = get_gmail_service()
+    service, sender = get_gmail_service(require_read=True)
 
     message = service.users().messages().get(
         userId="me",
@@ -194,7 +194,7 @@ def thread_has_reply(thread_id: str, after: datetime) -> bool:
     """True if the thread contains any message received (INBOX-labeled,
     i.e. not one we sent) with an internal timestamp after `after`."""
 
-    service, sender = get_gmail_service()
+    service, sender = get_gmail_service(require_read=True)
 
     thread = service.users().threads().get(
         userId="me",

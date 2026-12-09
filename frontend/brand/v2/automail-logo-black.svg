@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 256" role="img" aria-label="AutoMail AI"><g transform="translate(0 0)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="36" y="68" width="184" height="128" rx="26" stroke="#000" stroke-width="16"/>
+<path d="M48 84 L128 138 L208 84" stroke="#000" stroke-width="16"/>
+<path d="M104 150 L126 166 L104 182 M140 150 L162 166 L140 182" stroke="#000" stroke-width="13"/>
+</g>
+<path d="M214 22 C216 44 224 52 246 55 C224 58 216 66 214 88 C212 66 204 58 182 55 C204 52 212 44 214 22Z" fill="#000" stroke="#fff" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/></g><text x="290" y="170" font-family="Inter,'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="104" font-weight="700" letter-spacing="-3" fill="#000">AutoMail</text>
+<g transform="translate(739 89)"><rect width="81" height="52" rx="15" fill="none" stroke="#000" stroke-width="5"/>
+<text x="41" y="37" text-anchor="middle" font-family="Inter,'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="31" font-weight="700" letter-spacing="2" fill="#000">AI</text></g></svg>

@@ -36,7 +36,7 @@ function createMailbox(P, cfg) {
 
     async function load(append = false) {
         const list = $(P + "List");
-        if (!append) { list.innerHTML = '<div class="an-empty">Loading…</div>'; state.next = null; }
+        if (!append) { list.innerHTML = window.mailLoader("Fetching your emails…"); state.next = null; }
         const my = ++state.reqId;
         try {
             const p = new URLSearchParams({ folder: state.folder, limit: 20 });
@@ -68,7 +68,7 @@ function createMailbox(P, cfg) {
         document.querySelectorAll("#" + P + "List .rp-item").forEach(b => b.classList.toggle("active", b.dataset.id === id));
         const box = $(P + "Detail");
         box.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        box.innerHTML = '<div class="an-empty">Loading message…</div>';
+        box.innerHTML = window.mailLoader("Opening message…");
         try {
             const { thread, reply_to } = await api(`/api/replies/thread/${encodeURIComponent(id)}`);
             if (my !== state.reqId) return;

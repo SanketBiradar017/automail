@@ -24,6 +24,7 @@ from typing import Optional
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from backend.config import IS_PRODUCTION
 from backend.database import get_db
 from backend.admin.models import AdminUser
 from backend.admin.telemetry import audit_now
@@ -106,7 +107,7 @@ def client_ip(request: Request) -> str:
 
 def set_session_cookie(response, request: Request, admin: AdminUser):
     response.set_cookie(COOKIE, make_token(admin), max_age=SESSION_TTL, httponly=True, samesite="strict",
-                        secure=request.url.scheme == "https", path="/api/admin")
+                        secure=IS_PRODUCTION or request.url.scheme == "https", path="/api/admin")
 
 
 # ------------------------------------------------------------- rate limiting

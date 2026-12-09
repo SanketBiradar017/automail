@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="AutoMail AI"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<rect x="36" y="68" width="184" height="128" rx="26" stroke="#F5EFE6" stroke-width="16"/>
+<path d="M48 84 L128 138 L208 84" stroke="#F5EFE6" stroke-width="16"/>
+<path d="M104 150 L126 166 L104 182 M140 150 L162 166 L140 182" stroke="#D9B48A" stroke-width="13"/>
+</g>
+<path d="M214 22 C216 44 224 52 246 55 C224 58 216 66 214 88 C212 66 204 58 182 55 C204 52 212 44 214 22Z" fill="#D9B48A" stroke="#2B1D16" stroke-width="9" stroke-linejoin="round" paint-order="stroke"/></svg>

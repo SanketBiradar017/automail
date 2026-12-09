@@ -22,9 +22,10 @@ def overview(
     days: int = Query(30, ge=0, le=3650, description="0 = all time"),
     kind: str = Query("all", pattern=KIND_PATTERN),
     sync: bool = Query(True, description="Check Gmail for new replies/bounces first"),
+    force: bool = Query(False, description="Re-check every email now (manual Refresh)"),
     db: Session = Depends(get_db),
 ):
-    sync_result = svc.sync_tracking() if sync else None
+    sync_result = svc.sync_tracking(force=force) if sync else None
     db.expire_all()
     return {
         "success": True,
@@ -35,7 +36,7 @@ def overview(
 
 @router.post("/sync")
 def sync_now():
-    return {"success": True, **svc.sync_tracking()}
+    return {"success": True, **svc.sync_tracking(force=True)}
 
 
 @router.get("/export.csv")

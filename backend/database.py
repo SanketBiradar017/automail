@@ -39,6 +39,51 @@ def get_db():
 def init_db():
     Base.metadata.create_all(bind=engine)
     _migrate_add_missing_columns()
+    _backfill_owners()
+
+
+def _backfill_owners():
+    """Idempotent. Rows created before multi-user support belonged to the one
+    connected account; hand them to it. With several accounts (or none) there
+    is no safe owner, so rows stay unowned and are invisible to everyone."""
+    from backend.tenancy import legacy_owner_email
+
+    db = SessionLocal()
+    try:
+        owner = legacy_owner_email(db)
+
+        # Derivable owners first (no guessing needed).
+        stmts = [
+            # Accounts connected before AutoMail logins existed: the Gmail
+            # address was the identity, so it stays the owner key.
+            "UPDATE gmail_accounts SET owner_email = email WHERE owner_email IS NULL",
+            "UPDATE emails SET owner_email = sender_email WHERE owner_email IS NULL AND sender_email IS NOT NULL",
+            "UPDATE email_campaigns SET owner_email = (SELECT e.sender_email FROM emails e "
+            "WHERE e.campaign_id = email_campaigns.id AND e.sender_email IS NOT NULL LIMIT 1) "
+            "WHERE owner_email IS NULL",
+            "UPDATE followup_sequences SET owner_email = (SELECT e.sender_email FROM emails e "
+            "WHERE e.id = followup_sequences.source_email_id) "
+            "WHERE owner_email IS NULL AND source_email_id IS NOT NULL",
+        ]
+        for sql in stmts:
+            db.execute(text(sql))
+        # Link Gmail connections to the user row that owns them (idempotent).
+        db.execute(text(
+            "UPDATE gmail_accounts SET user_id = (SELECT u.id FROM user_accounts u "
+            "WHERE u.email = gmail_accounts.owner_email) "
+            "WHERE user_id IS NULL AND owner_email IS NOT NULL"))
+
+        if owner:
+            for table in ("email_campaigns", "scheduled_emails", "followup_sequences"):
+                db.execute(text(f"UPDATE {table} SET owner_email = :o WHERE owner_email IS NULL"), {"o": owner})
+            db.execute(text("UPDATE emails SET sender_email = :o WHERE sender_email IS NULL"), {"o": owner})
+            db.execute(text("UPDATE emails SET owner_email = :o WHERE owner_email IS NULL"), {"o": owner})
+        db.commit()
+    except Exception as exc:  # never block startup on a backfill
+        db.rollback()
+        print(f"[startup] owner backfill skipped: {exc}")
+    finally:
+        db.close()
 
 
 def _migrate_add_missing_columns():
@@ -64,20 +109,31 @@ def _migrate_add_missing_columns():
             "replied_message_id": "VARCHAR(255)",
             "open_tracking": "BOOLEAN DEFAULT 0",
             "track_token": "VARCHAR(64)",
-            "status_updated_at": "DATETIME"
+            "status_updated_at": "DATETIME",
+            "owner_email": "VARCHAR(255)"
         },
         "followup_sequences": {
-            "first_followup_at": "DATETIME"
+            "first_followup_at": "DATETIME",
+            "owner_email": "VARCHAR(255)"
+        },
+        "email_campaigns": {
+            "owner_email": "VARCHAR(255)"
         },
         "gmail_accounts": {
             "display_name": "VARCHAR(255)",
+            "picture_url": "TEXT",
+            "owner_email": "VARCHAR(255)",
+            "user_id": "INTEGER"
+        },
+        "user_accounts": {
             "picture_url": "TEXT"
         },
         "scheduled_emails": {
             "enable_followup": "BOOLEAN",
             "followup_max": "INTEGER",
             "followup_wait_hours": "INTEGER",
-            "followup_interval_hours": "INTEGER"
+            "followup_interval_hours": "INTEGER",
+            "owner_email": "VARCHAR(255)"
         }
     }
 
@@ -91,4 +147,9 @@ def _migrate_add_missing_columns():
             for col_name, col_type in new_cols.items():
                 if col_name not in existing_cols:
                     conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"))
+        for table_name in ("emails", "email_campaigns", "scheduled_emails", "followup_sequences", "gmail_accounts"):
+            if table_name in existing_tables:
+                unique = "UNIQUE " if table_name == "gmail_accounts" else ""
+                conn.execute(text(
+                    f"CREATE {unique}INDEX IF NOT EXISTS ix_{table_name}_owner_email ON {table_name} (owner_email)"))
         conn.commit()

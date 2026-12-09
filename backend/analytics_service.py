@@ -18,11 +18,15 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import or_, true
 from sqlalchemy.orm import Session
 
+from backend.tenancy import scoped, owned
 from backend.database import SessionLocal
-from backend.gmail_auth import get_gmail_service, SenderNotAuthenticatedError
+from backend.gmail_auth import (
+    get_gmail_service, SenderNotAuthenticatedError, ReadScopeRequiredError, list_connected_accounts
+)
+from backend.user_context import current_user, as_user
 from backend.gmail_sender import inspect_thread, get_thread_message_id
 from backend.models import Email, EmailCampaign, FollowUpSequence
 from backend import email_status
@@ -36,17 +40,44 @@ _sync_lock = threading.Lock()
 
 # ---------------------------------------------------------------- sync
 
-def sync_tracking(max_items: int = MAX_PER_SYNC) -> dict:
+def sync_tracking(max_items: int = MAX_PER_SYNC, force: bool = False) -> dict:
     """Checks Gmail for replies/bounces on unresolved sent emails. Safe to call
-    often: skips if a sync is already running, throttles per email."""
+    often: skips if a sync is already running, throttles per email.
+
+    From a request (a user in context) it syncs that user only. From the
+    scheduler (no user) it syncs every customer who granted read access, each
+    with their own credentials. Send-only users are skipped: reply and bounce
+    detection need gmail.readonly."""
 
     if not _sync_lock.acquire(blocking=False):
         return {"checked": 0, "skipped": "sync already running"}
 
+    try:
+        if current_user():
+            return _sync_current_user(max_items, force)
+
+        total = {"checked": 0, "users": 0}
+        for email, can_read in list_connected_accounts():
+            if not can_read:
+                continue
+            with as_user(email):
+                result = _sync_current_user(max_items)
+            total["users"] += 1
+            for key, value in result.items():
+                if isinstance(value, int):
+                    total[key] = total.get(key, 0) + value
+        return total
+    finally:
+        _sync_lock.release()
+
+
+def _sync_current_user(max_items: int, force: bool = False) -> dict:
     db = SessionLocal()
     try:
         try:
-            service, _sender = get_gmail_service()
+            service, _sender = get_gmail_service(require_read=True)
+        except ReadScopeRequiredError:
+            return {"checked": 0, "skipped": "read access not granted (send-only mode)"}
         except SenderNotAuthenticatedError as exc:
             return {"checked": 0, "skipped": str(exc)}
 
@@ -59,9 +90,11 @@ def sync_tracking(max_items: int = MAX_PER_SYNC) -> dict:
                 Email.sent_at >= now - timedelta(days=TRACK_WINDOW_DAYS),
                 Email.replied_at.is_(None),
                 Email.bounced_at.is_(None),
-                or_(Email.sender_email.is_(None), Email.sender_email == _sender),
-                or_(Email.tracked_at.is_(None),
-                    Email.tracked_at < now - timedelta(minutes=RECHECK_MINUTES)),
+                Email.owner_email == current_user(),
+                Email.sender_email == _sender,     # only mail sent from the Gmail we can read
+                # a manual Refresh (force) re-checks right away; background runs are throttled
+                true() if force else or_(Email.tracked_at.is_(None),
+                                       Email.tracked_at < now - timedelta(minutes=RECHECK_MINUTES)),
             )
             .order_by(Email.tracked_at.asc().nullsfirst())
             .limit(max_items)
@@ -92,7 +125,6 @@ def sync_tracking(max_items: int = MAX_PER_SYNC) -> dict:
                 "new_opens": opened, "new_delivered": delivered, "errors": errors}
     finally:
         db.close()
-        _sync_lock.release()
 
 
 # ---------------------------------------------------------- aggregation
@@ -148,7 +180,7 @@ class _Counts:
 def _load(db: Session, days: Optional[int], kind: str):
     q = db.query(Email, EmailCampaign).join(
         EmailCampaign, Email.campaign_id == EmailCampaign.id
-    )
+    ).filter(owned(Email), owned(EmailCampaign))
     if days:
         since = datetime.utcnow() - timedelta(days=days)
         q = q.filter(Email.created_at >= since)
@@ -213,7 +245,7 @@ def build_overview(db: Session, days: Optional[int] = 30, kind: str = "all") -> 
 
 def _followup_effectiveness(db: Session, rows) -> dict:
     email_by_id = {e.id: e for e, _c in rows}
-    seqs = db.query(FollowUpSequence).filter(
+    seqs = scoped(db, FollowUpSequence).filter(
         FollowUpSequence.source_email_id.in_(list(email_by_id) or [0])
     ).all()
 
