@@ -3610,3 +3610,20 @@ body.sr-modal-open { overflow: hidden; }
 /* Header brand: logo and name 21% larger */
 header a.logo { font-size: 23px; gap: 12px; }
 header a.logo .logo-mark-img { width: 29px; height: 29px; }
+
+/* Account: only the profile shows; click it to reach Disconnect Gmail / Sign out */
+.acct-menu { display: contents; }
+@media (min-width: 981px) {
+    .nav-menu .status { position: relative; cursor: pointer; border-radius: 12px; transition: background .15s; }
+    .nav-menu .status:hover { background: var(--hover-strong); }
+    .nav-menu .status .acct::after { content: "▴"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--text-muted); transition: transform .15s; }
+    .nav-menu .status.open .acct::after { transform: translateY(-50%) rotate(180deg); }
+    .nav-menu .status .acct { padding-right: 18px; }
+    .nav-menu .status .acct-menu {
+        display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 80; cursor: default;
+        flex-direction: column; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+    }
+    .nav-menu .status.open .acct-menu { display: flex; }
+    .nav-menu .status .acct-menu .connect-btn { width: 100%; }
+}
+@media (max-width: 980px) { .acct-menu { display: contents; } }

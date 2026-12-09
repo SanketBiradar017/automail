@@ -25,7 +25,7 @@
 
     <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/final/favicon-32.png">
     <link rel="apple-touch-icon" href="/static/brand/final/favicon-192.png">
-    <link rel="stylesheet" href="/static/style.css?v=119">
+    <link rel="stylesheet" href="/static/style.css?v=120">
 
 </head>
 
@@ -57,6 +57,7 @@
                 <strong id="senderName" style="display: none;"></strong>
                 <span id="senderText">Checking Gmail connection...</span>
             </span>
+            <div class="acct-menu" id="acctMenu" role="menu">
             <a class="acct-link" id="photoLink" href="/api/auth/login" style="display: none;" title="Reconnect Google to also show photos of people you email">Enable sender photos</a>
             <button
                 id="disconnectBtn"
@@ -67,6 +68,7 @@
                 Disconnect Gmail
             </button>
             <button id="signOutBtn" class="connect-btn secondary" onclick="signOut()" style="display: none;">Sign out</button>
+            </div>
         </div>
         </nav>
 
@@ -1149,7 +1151,7 @@
     <script src="/static/session.js?v=3"></script>
     <script src="/static/avatars.js?v=1"></script>
     <script src="/static/ticks.js?v=3"></script>
-    <script src="/static/app.js?v=49"></script>
+    <script src="/static/app.js?v=50"></script>
     <script src="/static/account.js?v=3"></script>
     <script src="/static/home.js?v=4"></script>
     <script src="/static/globe.js?v=6"></script>

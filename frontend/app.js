@@ -2469,13 +2469,15 @@ window.addEventListener("popstate", (event) => {
     switchTab(tab, true);
 });
 
-/* Mobile: tap the avatar to open/close the account panel */
+/* Account: click the profile to open/close its menu (Disconnect Gmail, Sign out); click elsewhere or pick an action to close it */
 document.addEventListener("click", (e) => {
     const st = document.getElementById("senderStatus");
-    if (!st || window.innerWidth > 980) return;
-    if (e.target.closest("#senderStatus .av-wrap")) { st.classList.toggle("open"); return; }
-    if (!e.target.closest("#senderStatus")) st.classList.remove("open");
+    if (!st) return;
+    if (e.target.closest("#acctMenu")) { if (e.target.closest(".connect-btn")) st.classList.remove("open"); return; }
+    if (e.target.closest("#senderStatus")) { st.classList.toggle("open"); return; }
+    st.classList.remove("open");
 });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.getElementById("senderStatus")?.classList.remove("open"); });
 
 /* Fill static empty placeholders in the markup with the envelope illustration */
 document.addEventListener("DOMContentLoaded", () => {
