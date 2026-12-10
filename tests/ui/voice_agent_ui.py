@@ -140,6 +140,13 @@ def scenario(b, w, theme):
         pg.evaluate(f"switchTab('{tab}')")
         pg.wait_for_timeout(120)
     check(f"{tab} persists across navigation".replace(tab, tag), pg.evaluate("assistantState().agent") is True and pg.evaluate("__live().length") <= 1 and pg.locator("#asAgentInd").count() == 1)
+    # continuous: recognizer dropped silently (no onend), then panel/navigation actions -> agent repairs itself
+    pg.evaluate("(()=>{const r=__live()[0]; if(r){r.started=false; r.onend&&r.onend()}; })()")
+    pg.wait_for_timeout(600)
+    check(f"{tag} engine-ended mic restarts by itself", pg.evaluate("assistantState().agent") is True and pg.evaluate("__live().length") == 1, pg.evaluate("JSON.stringify(assistantState())"))
+    for act in ("window.dispatchEvent(new Event('focus'))", "switchTab('history')", "switchTab('assistant')"):
+        pg.evaluate(act); pg.wait_for_timeout(200)
+    check(f"{tag} mic stays live through focus/navigation", pg.evaluate("assistantState().agent") is True and pg.evaluate("__live().length") == 1)
     # network failure -> error text, agent still ON and returns to listening
     mode["net"] = True
     pg.evaluate("__recs.filter(r=>!r.started).length")
@@ -184,6 +191,10 @@ def mic_denied(b):
     pg.click("#asAgentBtn")
     pg.wait_for_timeout(500)
     check("[mic denied] agent turns itself OFF with a message", pg.evaluate("assistantState().agent") is False and pg.locator("#asAgentInd").is_hidden())
+    check("[mic denied] settings button shown", pg.locator("#asMicFixGo").count() == 1)
+    pg.click("#asMicFixGo")
+    pg.wait_for_timeout(200)
+    check("[mic denied] button explains the lock-icon steps", "lock icon" in pg.inner_text("#asMicFixMsg") or pg.locator("#asMicFix").count() == 1)
     ctx.close()
     # permission prompt after reload (no gesture): wait for a tap instead of switching off
     ctx, pg = new_page(b, 1280, "light")

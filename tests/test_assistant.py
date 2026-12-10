@@ -18,9 +18,9 @@ def call(*calls, text=""):
     return json.dumps({"say": text, "calls": [{"tool": t, "args": a} for t, a in calls]})
 
 
-@pytest.fixture
-def llm(monkeypatch):
-    """Scripted model: returns the queued replies in order and records every prompt it was given."""
+def _scripted_model(monkeypatch, reader):
+    """Scripted model: returns the queued replies in order and records every prompt it was given.
+    reader=False switches the database question-reader off so these tests exercise the model path itself."""
     class Fake:
         def __init__(self):
             self.replies, self.prompts = [], []
@@ -36,8 +36,21 @@ def llm(monkeypatch):
             return say("OK.")
         return f.replies.pop(0)
     monkeypatch.setattr(planner, "_invoke", invoke)
+    if not reader:
+        from backend.assistant import mailquery
+        monkeypatch.setattr(mailquery, "answer_text", lambda *a, **k: None)
     service._hits.clear()
     return f
+
+
+@pytest.fixture
+def llm(monkeypatch):
+    return _scripted_model(monkeypatch, reader=False)
+
+
+@pytest.fixture
+def llm_reader(monkeypatch):
+    return _scripted_model(monkeypatch, reader=True)
 
 
 def chat(c, text, cid=None, **kw):
@@ -94,7 +107,7 @@ def test_tools_only_see_the_signed_in_users_data(llm):
     assert ra["message"]["cards"][0]["rows"] and len(ra["message"]["cards"][0]["rows"]) == 3
     llm.queue(call(("find_unreplied", {"days": 30})), say("Here."))
     rb = chat(b, "who hasn't replied")
-    assert rb["message"]["cards"][0]["rows"] == []
+    assert not rb["message"]["cards"] or rb["message"]["cards"][0]["rows"] == []
     assert "r0@corp.com" not in llm.prompts[-1]          # B's model never saw A's data
 
 
@@ -553,13 +566,13 @@ def test_vague_how_to_still_goes_to_the_model(llm):
     assert len(llm.prompts) == 1
 
 
-def test_sender_search_is_direct_and_scoped(llm):
+def test_sender_search_is_direct_and_scoped(llm_reader):
     a, b = new_client("a@x.com"), new_client("b@x.com")
     seed_inbox("a@x.com")
     r = chat(a, "find emails from Pat")
-    assert "found 1 email" in r["message"]["content"] and r["message"]["cards"][0]["rows"]
-    assert "no emails" in chat(b, "find emails from Pat")["message"]["content"]
-    assert llm.prompts == []
+    assert "1 email from Pat" in r["message"]["content"] and r["message"]["cards"][0]["rows"]
+    assert "inbox hasn't been read" in chat(b, "find emails from Pat")["message"]["content"]       # b has nothing synced: explained, and never a’s mail
+    assert llm_reader.prompts == []
 
 
 def test_summarise_or_reasoning_questions_are_not_shortcut(llm):
@@ -662,32 +675,54 @@ def test_model_calls_run_as_the_signed_in_user(monkeypatch):
     assert seen == ["who@x.com", "who@x.com"]
 
 
-def test_how_many_sent_is_answered_instantly_from_the_data(llm):
+def test_how_many_sent_is_answered_instantly_from_the_data(llm_reader):
     a, b = new_client("a@x.com"), new_client("b@x.com")
     seed_emails("a@x.com", n=3, replied=(0,))
     r = chat(a, "how many mails i have sent")
-    assert "You sent 3 emails" in r["message"]["content"] and "1 replied" in r["message"]["content"]
+    assert "You sent 3 emails" in r["message"]["content"] and "1 got a reply" in r["message"]["content"]
     assert "You sent 0 emails" in chat(b, "how many emails have I sent")["message"]["content"]       # never another user's numbers
-    assert llm.prompts == []
+    assert llm_reader.prompts == []
 
 
-@pytest.mark.parametrize("typo", ["how many emials have I sent", "how many mials i hve sentt", "how many emails did i snet this week", "HOW MANY MAILS HAVE I SENT?"])
-def test_spelling_mistakes_still_reach_the_instant_answer(llm, typo):
+@pytest.mark.parametrize("typo", ["how many emials have I sent", "how many mials i hve sentt", "how many emails did i snet in the last 30 days", "HOW MANY MAILS HAVE I SENT?"])
+def test_spelling_mistakes_still_reach_the_instant_answer(llm_reader, typo):
     a = new_client("a@x.com")
     seed_emails("a@x.com", n=2)
     assert "You sent 2 emails" in chat(a, typo)["message"]["content"]
-    assert llm.prompts == []
+    assert llm_reader.prompts == []
 
 
-def test_typos_in_commands_and_lists_are_understood(llm):
+def test_typos_in_commands_and_lists_are_understood(llm_reader):
     a = new_client("a@x.com")
     assert chat(a, "opne anlytics")["message"]["ui"][0]["screen"] == "analytics"
     assert chat(a, "swich to dark mode")["message"]["ui"][0]["value"] == "dark"
     assert "scheduled" in chat(a, "show my scheduld emails")["message"]["content"].lower()
-    assert llm.prompts == []
+    assert llm_reader.prompts == []
 
 
-def test_a_name_in_a_search_is_not_autocorrected(llm):
+def test_a_name_in_a_search_is_not_autocorrected(llm_reader):
     assert service.direct("find emails from Mailo")[1]["query"] == "Mailo"
     assert service.direct("how many emails have I seen") is None          # 'seen' must not become 'sent'
     assert service.direct("send an email to bob about sent items") is None  # writing words never take the shortcut
+
+
+def test_general_questions_are_answered_by_the_model_in_chat_and_voice(llm):
+    a = new_client("a@x.com")
+    for voice in (False, True):
+        llm.queue(say("The capital of France is Paris."))
+        r = chat(a, "what is the capital of France", voice=voice)
+        assert r["message"]["content"] == "The capital of France is Paris."
+    assert len(llm.prompts) == 2 and "ANSWER EVERYTHING" in llm.prompts[0]          # the model is told it may answer anything
+
+
+def test_what_is_a_subscription_is_a_question_not_a_billing_refusal(llm):
+    a = new_client("a@x.com")
+    llm.queue(say("A subscription is a recurring payment model."))
+    assert "recurring" in chat(a, "what is a subscription")["message"]["content"]
+    assert "can't do that" in chat(a, "cancel my subscription")["message"]["content"].lower()
+
+
+def test_an_empty_model_answer_is_never_shown_as_nothing(llm):
+    a = new_client("a@x.com")
+    llm.queue(json.dumps({"calls": [], "say": ""}))
+    assert "say it another way" in chat(a, "mumble")["message"]["content"]

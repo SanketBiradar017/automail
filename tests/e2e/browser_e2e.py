@@ -91,6 +91,7 @@ def open_page(b, ctxs):
     ctx.add_init_script(STUB)
     ctx.add_init_script(MARK)
     ctx.add_init_script(f"try{{localStorage.setItem('theme','{THEME}')}}catch(e){{}}")
+    ctx.add_init_script("try{localStorage.setItem('as_pin','true')}catch(e){}")      # the AI Pilot icon is OFF by default; these runs use it
     ctx.add_cookies([{"name": os.environ["E2E_COOKIE_NAME"], "value": os.environ["E2E_COOKIE"], "url": BASE}])
     ctxs.append(ctx)
     pg = ctx.new_page()
@@ -98,6 +99,7 @@ def open_page(b, ctxs):
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))
     pg.goto(BASE + "/")
     pg.wait_for_selector("#asFab", state="attached")
+    pg.evaluate("document.querySelector('.nav-btn[data-tab=\"history\"]').click()")      # the floating icon is never shown on Home
     pg.evaluate("t=>document.documentElement.setAttribute('data-theme',t)", THEME)
     pg.wait_for_timeout(400)
     return pg
@@ -124,10 +126,10 @@ def scenarios(pg, mode):
     turn(pg, mode, "switch to light mode")
     check(f"{t} theme: light", pg.evaluate("document.documentElement.getAttribute('data-theme')") == "light")
     pg.evaluate("t=>document.documentElement.setAttribute('data-theme',t)", THEME)
-    # 4 model-planned read with cards, no second model call
+    # 4 question about the user's own mail: answered from the database, scoped to the user
     turn(pg, mode, "who hasn't replied this month?")
     box = pg.inner_text("#asMsgs")
-    check(f"{t} data: unreplied list (model plan + tool)", "Rec 0" in box and "SECRET" not in box and "found" in last_bubble(pg).lower(), last_bubble(pg))
+    check(f"{t} data: unreplied list (answered from the database)", "Rec 0" in box and "SECRET" not in box and "have not replied" in last_bubble(pg).lower(), last_bubble(pg))
     # 5 confirmation: decline, then confirm
     who = f"sam-{mode}@corp.com"
     turn(pg, mode, f"send an email to {who} saying hello")

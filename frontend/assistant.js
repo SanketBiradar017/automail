@@ -15,7 +15,7 @@
         voiceOn: LS.get("voiceOn", false), muted: false, continuous: false, ptt: false, paused: false,
         voiceURI: LS.get("voiceURI", ""), rate: LS.get("rate", 1), dockOpen: false, built: false, listOpen: false,
         rec: null, spoken: "", slowTimer: null,
-        agent: LS.get("agent", false), pin: LS.get("pin", false), peek: SAVED.peek, max: SAVED.max, needGesture: false, hidden: false, lastText: "", lastAt: 0, ctl: null, offline: false,
+        agent: LS.get("agent", false), pin: LS.get("pin", false), peek: SAVED.peek, max: SAVED.max, needGesture: false, noMic: false, hidden: false, lastText: "", lastAt: 0, ctl: null, offline: false,
     };
     const SUGGESTIONS = ["Open analytics", "Show my scheduled emails", "Who hasn't replied this month?", "Switch to dark mode", "How is my inbox looking?"];
 
@@ -85,7 +85,8 @@
         const ptt = root.querySelector("#asPttBtn");
         ["pointerdown"].forEach((t) => ptt.addEventListener(t, (e) => { e.preventDefault(); startPtt(); }));
         ["pointerup", "pointerleave", "pointercancel"].forEach((t) => ptt.addEventListener(t, () => endPtt()));
-        root.querySelector("#asVoice").addEventListener("change", (e) => { S.voiceURI = e.target.value; LS.set("voiceURI", S.voiceURI); });
+        root.querySelector("#asVoice").addEventListener("change", (e) => { S.voiceURI = e.target.value; LS.set("voiceURI", S.voiceURI); LS.set("voiceChosen", true); });
+        listMics(); navigator.mediaDevices?.addEventListener?.("devicechange", onDeviceChange);
         root.querySelector("#asRate").addEventListener("input", (e) => { S.rate = Number(e.target.value); LS.set("rate", S.rate); root.querySelector("#asRateOut").textContent = S.rate.toFixed(1) + "×"; });
         document.addEventListener("keydown", onGlobalKey);
         document.addEventListener("keyup", (e) => { if (e.code === "Space" && S.ptt) endPtt(); });
@@ -98,6 +99,10 @@
     function fillVoices() {
         const sel = $("asVoice"); if (!sel || !synth) return;
         const voices = synth.getVoices();
+        if (!S.voiceURI && !LS.get("voiceChosen", false)) {            // default voice until the user picks another: Google UK English Female, speed 1.0x
+            const d = voices.find((v) => v.name === "Google UK English Female");
+            if (d) S.voiceURI = d.voiceURI;
+        }
         const lang = (navigator.language || "en").slice(0, 2);
         const sorted = [...voices].sort((a, b) => (b.lang.startsWith(lang) - a.lang.startsWith(lang)) || a.name.localeCompare(b.name));
         sel.innerHTML = `<option value="">Default voice</option>` + sorted.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === S.voiceURI ? "selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("");
@@ -173,7 +178,7 @@
         if (c.type === "drafts") {
             const skipped = (c.skipped || []).length ? `<p class="as-hint">Skipped: ${c.skipped.map((s) => `${esc(s.to || "#" + s.id)} (${esc(s.reason)})`).join(", ")}</p>` : "";
             return `<div class="as-card"><div class="as-card-head"><strong>${esc(c.title)}</strong></div>
-                ${c.items.map((d, i) => `<details class="as-draft" ${c.items.length === 1 ? "open" : ""}><summary><b>${esc(d.to)}</b> <span>${esc(d.subject)}</span></summary><pre>${esc(d.body)}</pre></details>`).join("")}${skipped}</div>`;
+                ${c.items.map((d, i) => `<details class="as-draft" ${c.items.length === 1 ? "open" : ""}><summary>${d.to ? `<b>${esc(d.to)}</b> ` : "<b>Subject:</b> "}<span>${esc(d.subject)}</span></summary><pre>${esc(d.body)}</pre></details>`).join("")}${skipped}</div>`;
         }
         if (c.type === "notice") return `<div class="as-notice ${c.tone === "ok" ? "ok" : "warn"}">${esc(c.text)}</div>${(c.skipped || []).length ? `<p class="as-hint">${c.skipped.map((s) => `${esc(s.to || "#" + s.id)}: ${esc(s.reason)}`).join(" · ")}</p>` : ""}`;
         if (c.type === "confirm") {
@@ -232,9 +237,9 @@
         const viewing = S.dockOpen || document.querySelector('.nav-btn.active')?.dataset.tab === "assistant";   // the open panel already shows the state
         ind.hidden = !S.agent || viewing;
         if (!S.agent) return;
-        let t = S.needGesture ? "Tap to resume" : S.offline ? "Offline" : S.hidden ? "Paused" : (S.state === "listening" || S.state === "idle") ? "Listening" : (AGENT_TEXT[S.state] || "Listening");
+        let t = S.noMic ? "Waiting for microphone" : S.needGesture ? "Tap to resume" : S.offline ? "Offline" : S.hidden ? "Paused" : (S.state === "listening" || S.state === "idle") ? "Listening" : (AGENT_TEXT[S.state] || "Listening");
         if (S.err) t = "Something went wrong";
-        ind.dataset.state = S.needGesture ? "paused" : S.err ? "error" : S.offline || S.hidden ? "paused" : S.state;
+        ind.dataset.state = S.noMic || S.needGesture ? "paused" : S.err ? "error" : S.offline || S.hidden ? "paused" : S.state;
         $("asAgentTip").textContent = "Voice Agent · " + t;
         ind.setAttribute("aria-label", "Voice Agent is on. " + t + ". Open Pilot.");
     }
@@ -293,7 +298,8 @@
         const g = SP.gen; SP.playing = true;
         if (S.agent) stopRec();                                    // the agent never listens while it talks, so it cannot hear itself
         setState("speaking"); S.paused && (S.paused = false);
-        const voice = synth.getVoices().find((v) => v.voiceURI === S.voiceURI);
+        const all = synth.getVoices();
+        const voice = all.find((v) => v.voiceURI === S.voiceURI) || (!LS.get("voiceChosen", false) ? all.find((v) => v.name === "Google UK English Female") : null);
         const u = new SpeechSynthesisUtterance(c);
         if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = navigator.language || "en-US";
         u.rate = S.rate;
@@ -312,19 +318,64 @@
     /* ---------------------------------------------------------------- speech input */
 
     let finalText = "", restarts = [];
-    const canListen = () => !!SR && !S.hidden && !S.offline && !S.needGesture;
+    const canListen = () => !!SR && !S.hidden && !S.offline && !S.needGesture && !S.noMic;
     function resumeListening() {
         if (!S.continuous || S.rec || SP.playing || S.state === "speaking" || !canListen()) return;
         startRec(true);
     }
-    function micProblem(kind) {
-        if (!S.agent) { toast(kind === "none" ? "No microphone was found." : "Microphone access is blocked. Allow it in your browser's site settings.", "error"); S.continuous = false; paintControls(); return; }
-        if (kind === "none") return agentOff("No microphone was found, so the Voice Agent turned off.");
+    function micSettingsUrl() { return /Edg\//.test(navigator.userAgent) ? "edge://settings/content/microphone" : /Firefox\//.test(navigator.userAgent) ? "about:preferences#privacy" : "chrome://settings/content/microphone"; }
+    function hideMicFix() { document.getElementById("asMicFix")?.remove(); }
+    function showMicFix(msg) {                                         // browsers forbid links to their own settings pages, so the button opens it if allowed, else copies the address
+        const old = document.getElementById("asMicFix");
+        if (old) { if (msg) old.querySelector("#asMicFixMsg").textContent = msg; return; }
+        const bar = document.createElement("div"); bar.id = "asMicFix"; bar.className = "as-micfix"; bar.setAttribute("role", "alert");
+        bar.innerHTML = `<span id="asMicFixMsg">${msg ? msg.replace(/</g, "&lt;") : "Microphone is blocked for this site."}</span><button type="button" class="btn btn-sm" id="asMicFixGo">Allow microphone</button><button type="button" class="as-micfix-x" aria-label="Dismiss">\u2715</button>`;
+        document.body.appendChild(bar);
+        bar.querySelector(".as-micfix-x").onclick = hideMicFix;
+        bar.querySelector("#asMicFixGo").onclick = async () => {
+            const url = micSettingsUrl(); let opened = null;
+            try {                                                   // not permanently blocked yet (prompt dismissed)? ask again right here
+                const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop());
+                hideMicFix(); toast("Microphone allowed. You can use voice now.", "info"); if (S.agent) { S.needGesture = false; resumeListening(); } return;
+            } catch (e) { /* blocked: the browser will not ask again */ }
+            try { opened = window.open(url, "_blank"); } catch (e) { /* blocked */ }
+            if (opened) return;
+            let copied = false; try { await navigator.clipboard.writeText(url); copied = true; } catch (e) { /* no clipboard */ }
+            bar.querySelector("#asMicFixMsg").textContent = (copied ? "Your browser won\u2019t let a page open its settings, so: click the lock icon left of the web address \u2192 Microphone \u2192 Allow, then reload. (Or paste " : "Your browser won\u2019t let a page open its settings, so: click the lock icon left of the web address \u2192 Microphone \u2192 Allow, then reload. (Or open ") + url + (copied ? ", copied for you.)" : ".)");
+        };
+    }
+    /* Any microphone works: laptop built-in, headset, USB, Bluetooth. Plugging one in or out is noticed live. */
+    async function listMics() {                                     // devices the browser can use right now (built-in, headset, USB, Bluetooth: whatever is the system default)
+        if (!navigator.mediaDevices?.enumerateDevices) return [{}];       // cannot tell: assume yes and let the recognizer try
+        try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audioinput"); } catch (e) { return [{}]; }
+    }
+    async function onDeviceChange() {
+        const devs = await listMics();
+        if (devs.length) {
+            const was = S.noMic; S.noMic = false; if (was) hideMicFix();
+            if (S.agent) { if (was) toast("Microphone detected. Voice Agent is listening.", "info"); if (S.rec) stopRec(); setTimeout(resumeListening, 200); paintAgent(); }
+        } else if (S.agent && !S.noMic) { S.noMic = true; stopRec(); paintAgent(); showMicFix("Waiting for a microphone. The Voice Agent stays on and starts listening by itself as soon as one is available."); }
+    }
+    async function diagnoseMic(code) {                              // WHY is it refused? name the real cause instead of a generic "blocked"
+        const host = location.host;
+        if (!window.isSecureContext) return `This page is open at ${location.protocol}//${host}, which browsers treat as insecure, so they refuse the microphone even when your settings allow it. Open the app at http://localhost:8000 (or over https) instead.`;
+        try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); st.getTracks().forEach((t) => t.stop());
+            return `The microphone itself works, but this browser's speech-recognition service refused to start (${code || "error"}). Use Google Chrome or Microsoft Edge: Chromium builds, Brave and some Linux packages do not include Google's speech service.`;
+        } catch (e) {
+            if (e && e.name === "NotFoundError") return "Waiting for a microphone. The Voice Agent stays on and starts listening by itself as soon as one is available.";
+            if (e && (e.name === "NotReadableError" || e.name === "AbortError")) return "The microphone is in use by another app or blocked by the operating system. Close other apps using it, check the system privacy settings, then try again.";
+            return "The browser is blocking the microphone for this address. Click the lock icon left of the web address \u2192 Microphone \u2192 Allow, then reload.";
+        }
+    }
+    function micProblem(kind, code) {
+        const fail = (off) => diagnoseMic(code).then((m) => { showMicFix(m); if (off) agentOff(m); else toast(m, "error", 9000); });
+        if (!S.agent) { S.continuous = false; paintControls(); return fail(false); }
+        if (kind === "none") { S.noMic = true; stopRec(); paintAgent(); return diagnoseMic(code).then((m) => showMicFix(m)); }
         const perm = navigator.permissions?.query ? navigator.permissions.query({ name: "microphone" }) : Promise.reject();
         perm.then((r) => {
-            if (r.state === "denied") agentOff("Microphone access is blocked, so the Voice Agent turned off. Allow it in your browser's site settings and switch it on again.");
+            if (r.state === "denied" || r.state === "granted") fail(true);       // "granted" yet refused: not a permission problem, the diagnosis says what is
             else { S.needGesture = true; paintAgent(); }            // started without a click after a reload: wait for one tap
-        }).catch(() => { if (S.autoStart) { S.needGesture = true; paintAgent(); } else agentOff("Microphone access is blocked, so the Voice Agent turned off."); });
+        }).catch(() => { if (S.autoStart) { S.needGesture = true; paintAgent(); } else fail(true); });
     }
     function flashError(ms = 3500) { S.err = true; paintAgent(); setTimeout(() => { S.err = false; paintAgent(); }, ms); }
     function startRec(continuous) {
@@ -349,8 +400,8 @@
             if (S.continuous && !S.ptt && finalText.trim()) { const t = finalText.trim(); finalText = ""; if (input) input.value = ""; submit(t, true); }
         };
         rec.onerror = (e) => {
-            if (e.error === "not-allowed" || e.error === "service-not-allowed") micProblem("denied");
-            else if (e.error === "audio-capture") micProblem("none");
+            if (e.error === "not-allowed" || e.error === "service-not-allowed") micProblem("denied", e.error);
+            else if (e.error === "audio-capture") micProblem("none", e.error);
             else if (e.error === "network") { if (S.agent) flashError(); }
         };
         rec.onend = () => {
@@ -365,7 +416,12 @@
             if (S.state === "listening") setState("idle");
         };
         S.rec = rec;
-        try { rec.start(); S.autoStart = false; if (S.state !== "speaking" && !S.busy) setState("listening"); } catch (e) { S.rec = null; }
+        rec.onstart = hideMicFix;
+        const go = (track) => {
+            if (S.rec !== rec) { try { track?.stop(); } catch (e) { /* gone */ } return; }
+            try { if (track) { try { rec.start(track); } catch (e2) { rec.start(); } } else rec.start(); S.autoStart = false; if (S.state !== "speaking" && !S.busy) setState("listening"); } catch (e) { S.rec = null; }
+        };
+        go(null);
     }
     function echoOfOwnVoice(live) {                                 // the mic hearing the speakers must not interrupt the assistant
         const words = live.toLowerCase().split(/\s+/).filter(Boolean);
@@ -412,7 +468,7 @@
     function agentOn() {
         if (!SR) return toast("Speech recognition isn't supported in this browser. Try Chrome, Edge or Safari.", "error");
         if (S.agent) return;
-        S.agent = true; LS.set("agent", true); S.needGesture = false; S.err = false; S.autoStart = false;
+        S.agent = true; LS.set("agent", true); S.noMic = false; S.needGesture = false; S.err = false; S.autoStart = false;
         enableVoice(); stopSpeech(); stopRec(); S.continuous = true; paintControls(); startRec(true); paintAgent(); warmSpeech(); warm();
         toast("Voice Agent is on. Just speak. Press Esc or Stop to silence a reply.", "info");
     }
@@ -443,7 +499,21 @@
         const so = window.signOut;
         if (typeof so === "function") window.signOut = function () { agentOff(); return so.apply(this, arguments); };
         keepModelWarm();
+        const wake = () => { if (S.agent) { S.hidden = document.hidden; S.offline = !navigator.onLine; keepListening(); } };
+        window.addEventListener("focus", wake); window.addEventListener("pageshow", wake);
+        document.addEventListener("click", () => { if (S.agent) setTimeout(keepListening, 50); }, true);   // navigation, panel changes: make sure the mic is still live
+        setInterval(keepListening, 3000);
         if (S.agent) autostart();
+    }
+    /* Safety net: once the Voice Agent is ON only the user (OFF switch), a blocked microphone or sign-out may end it.
+       Anything else that dropped the recognizer (engine timeout, a failed start, a stuck state) is repaired here. */
+    function keepListening() {
+        if (!S.agent || S.ptt) return;
+        if (!S.continuous) S.continuous = true;
+        if (S.noMic) { listMics().then((d) => { if (d.length && S.noMic) onDeviceChange(); }); return; }        // waiting for a microphone to be plugged in
+        if (S.rec || S.busy || !canListen()) return;
+        if (S.state === "speaking" && !SP.playing && !SP.q.length && !(synth && synth.speaking)) { setState("listening"); }
+        resumeListening();
     }
     async function autostart() {
         if (!SR) { S.agent = false; LS.set("agent", false); return; }

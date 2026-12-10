@@ -28,13 +28,61 @@ MODEL_NAME = os.getenv("GEMINI_MODEL") or "gemini-3.1-flash-lite"
 THINKING_BUDGET = int(os.getenv("GEMINI_THINKING_BUDGET", "0"))
 
 
-def _build_llm(key):
-    return ChatGoogleGenerativeAI(model=MODEL_NAME, google_api_key=key, thinking_budget=THINKING_BUDGET)
+# The main model sometimes answers "503 high demand" or stalls for 30-50 s (the client used to retry quietly with long back-off, which is
+# why the Pilot "took too long"). So: a firm per-request timeout, and when a model is overloaded the next one in the list answers instead.
+# Models tried in order after MODEL_NAME; override with GEMINI_FALLBACK_MODELS="model-a,model-b" (empty = no fallback).
+FALLBACK_MODELS = [m.strip() for m in (os.getenv("GEMINI_FALLBACK_MODELS", "gemini-3-flash-preview,gemini-flash-latest")).split(",") if m.strip()]
+REQUEST_TIMEOUT = int(os.getenv("GEMINI_REQUEST_TIMEOUT", "25"))
+BAD_MODEL_SECONDS = 120      # after an overload, go straight to a working model for this long instead of paying for the failure every time
+
+
+def _build_llm(key, model=None):
+    return ChatGoogleGenerativeAI(model=model or MODEL_NAME, google_api_key=key, thinking_budget=THINKING_BUDGET, timeout=REQUEST_TIMEOUT, max_retries=1)
 
 
 # Initialize Gemini. A missing key no longer stops the app from starting: an
 # admin can add it from the admin panel (Settings), which calls set_api_key().
 llm = _build_llm(GOOGLE_API_KEY) if GOOGLE_API_KEY else None
+
+
+_clients = {}
+_bad_until = {}
+
+
+def _client(model: str):
+    """The LangChain client for a model (the primary one is the module-level `llm`)."""
+    if model == MODEL_NAME and llm is not None:
+        return llm
+    c = _clients.get((GOOGLE_API_KEY, model))
+    if c is None:
+        c = _clients[(GOOGLE_API_KEY, model)] = _build_llm(GOOGLE_API_KEY, model)
+    return c
+
+
+def _model_order():
+    import time
+    chain = []
+    for m in [MODEL_NAME] + FALLBACK_MODELS:
+        if m not in chain:
+            chain.append(m)
+    now = time.monotonic()
+    ok = [m for m in chain if _bad_until.get(m, 0) <= now]
+    return ok + [m for m in chain if m not in ok]       # recently overloaded models go last, never missing: they may have recovered
+
+
+_FATAL = ("api key", "api_key_invalid", "permission_denied", "billing")
+_RETRYABLE = ("503", "unavailable", "429", "resource_exhausted", "500", "internal", "deadline", "timed out", "timeout", "overloaded", "high demand",
+              "connection", "reset by peer", "temporarily")
+
+
+def _is_fatal(exc) -> bool:
+    return any(x in str(exc).lower() for x in _FATAL)
+
+
+def _mark_bad(model: str, exc) -> None:
+    import time
+    if any(x in str(exc).lower() for x in _RETRYABLE):
+        _bad_until[model] = time.monotonic() + BAD_MODEL_SECONDS
 
 
 def validate_key(key: str) -> None:
@@ -45,27 +93,66 @@ def validate_key(key: str) -> None:
 def set_api_key(key: str) -> None:
     """Switches the running process to a new key (no restart needed)."""
     global llm, GOOGLE_API_KEY
+    _clients.clear()
+    _bad_until.clear()
     os.environ["GOOGLE_API_KEY"] = key
     GOOGLE_API_KEY = key
     llm = _build_llm(key)
 
 
 def _tracked_invoke(feature: str, prompt: str):
-    """llm.invoke + admin usage telemetry (tokens, latency, success). The prompt
-    and the reply are never stored - only counts."""
+    """llm.invoke + admin usage telemetry (tokens, latency, success). The prompt and the reply are never stored - only counts.
+    If a model is overloaded or too slow, the next model in the list answers (see FALLBACK_MODELS)."""
     import time
     from backend.admin.telemetry import log_ai_call
     if llm is None:
         raise RuntimeError("GOOGLE_API_KEY is not configured. Add it in the admin panel (Settings) or .env.")
-    started = time.perf_counter()
-    try:
-        response = llm.invoke(prompt, automatic_function_calling=_NO_AFC)
-    except Exception as exc:
-        log_ai_call(feature, getattr(llm, "model", None), None, (time.perf_counter() - started) * 1000, False, str(exc))
-        raise
-    usage = getattr(response, "usage_metadata", None) or {}
-    log_ai_call(feature, getattr(llm, "model", None), usage, (time.perf_counter() - started) * 1000, True)
-    return response
+    last = None
+    for model in _model_order():
+        client = _client(model)
+        started = time.perf_counter()
+        try:
+            response = client.invoke(prompt, automatic_function_calling=_NO_AFC)
+        except Exception as exc:
+            log_ai_call(feature, model, None, (time.perf_counter() - started) * 1000, False, str(exc))
+            last = exc
+            if _is_fatal(exc):
+                raise
+            _mark_bad(model, exc)
+            continue
+        usage = getattr(response, "usage_metadata", None) or {}
+        log_ai_call(feature, model, usage, (time.perf_counter() - started) * 1000, True)
+        return response
+    raise last
+
+
+def stream_text(prompt: str):
+    """Yields text chunks. A model that fails BEFORE producing anything is replaced by the next one; after the first chunk it is final."""
+    import time
+    from backend.admin.telemetry import log_ai_call
+    if llm is None:
+        raise RuntimeError("GOOGLE_API_KEY is not configured.")
+    last = None
+    for model in _model_order():
+        started, usage, got = time.perf_counter(), {}, False
+        try:
+            for chunk in _client(model).stream(prompt, automatic_function_calling=_NO_AFC):
+                c = chunk.content
+                text = c if isinstance(c, str) else "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in c)
+                usage = getattr(chunk, "usage_metadata", None) or usage
+                if text:
+                    got = True
+                    yield text
+        except Exception as exc:
+            log_ai_call("assistant", model, None, (time.perf_counter() - started) * 1000, False, str(exc))
+            if got or _is_fatal(exc):
+                raise
+            last = exc
+            _mark_bad(model, exc)
+            continue
+        log_ai_call("assistant", model, usage, (time.perf_counter() - started) * 1000, True)
+        return
+    raise last
 
 
 def ping() -> dict:

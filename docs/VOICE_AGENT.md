@@ -48,3 +48,12 @@ Not available (it says so): pausing/creating whole bulk campaigns by voice, bill
 
 ## Known limits
 Browser speech recognition (Chrome/Edge send audio to Google; Firefox has none). Auto-resume after a reload needs prior microphone permission. Voice quality depends on the installed system voices. Barge-in (interrupting while it speaks) is deliberately not available in Voice Agent mode; use Esc/Stop. Model latency is dominated by Gemini and varies.
+
+
+## Staying on
+
+Once ON, the agent keeps listening until the user switches it OFF. Only OFF, a blocked/missing microphone, or sign-out end it. Navigation, minimize/maximize, closing the panel, window focus, engine time-outs and failed restarts are all recovered automatically (`onend` restart plus a 3 s watchdog, `keepListening()` in `assistant.js`). A hidden tab or lost network pauses the mic and resumes it on return.
+
+## Microphones
+
+No setup: the agent uses the device's default input (built-in, headset, USB, Bluetooth) and asks the browser for permission itself. With no input available it stays ON ("Waiting for a microphone") and re-checks every 3 s and on every plug/unplug event, then starts listening by itself.

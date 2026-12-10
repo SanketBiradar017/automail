@@ -90,6 +90,22 @@ def _latest_pending(db: Session, conv: AssistantConversation) -> Optional[Assist
     return a
 
 
+def _draft_text(m: AssistantMessage) -> str:
+    """A draft the user was shown must be visible to the model too, or 'make it shorter' / 'send it to Priya' could not work on it."""
+    if m.role != "assistant" or not m.cards:
+        return ""
+    try:
+        cards = json.loads(m.cards)
+    except ValueError:
+        return ""
+    out = []
+    for c in cards:
+        if c.get("type") == "drafts":
+            for d in c.get("items", [])[:3]:
+                out.append(f'\n[Draft shown to the user] To: {d.get("to") or "(not set)"} | Subject: {d.get("subject")}\n{str(d.get("body", ""))[:2500]}')
+    return "".join(out)[:4000]
+
+
 def _refs_block(msgs: List[AssistantMessage]) -> str:
     out = []
     for m in [m for m in msgs if m.role == "assistant" and m.refs][-3:]:
@@ -132,13 +148,13 @@ _LABEL = {"smart_send": "Smart Send AI", "gmail_settings": "your account menu", 
 _VOCAB = ("email emails mail mails sent send scheduled schedule follow followup followups analytics analysis inbox history templates template "
           "replies replied reply bounced failed delivered opened open show list dark light mode theme campaign campaigns compose bulk many total number "
           "today week month year thanks hello pending recent latest summary summarize assistant settings gmail connected status copilot pilot cancel delete "
-          "remove draft write create unread messages message count week days last this have switch navigate what which please take").split()
+          "remove draft write create unread messages message count week days last this have switch navigate what which please take emailed mailed messaged written wrote received whom subject containing starred archived yesterday tomorrow contacts recipients senders people person replied haven hasnt havent didnt").split()
 _VOCAB_SET = set(_VOCAB)
 
 
-def _fix(text: str) -> str:
+def _fix(text: str, keep_names: bool = False) -> str:
     """Repair small spelling slips ('emial', 'scheduld', 'anlytics') so the instant paths still understand the question. Used only to route;
-    the model always gets the user's original words."""
+    the model always gets the user's original words. keep_names leaves capitalised words (people's names) alone."""
     import difflib
 
     def one(m):
@@ -146,11 +162,13 @@ def _fix(text: str) -> str:
         lw = w.lower()
         if lw in _VOCAB_SET:
             return w
+        if keep_names and w[0].isupper() and m.start() > 0 and not w.isupper():
+            return w
         hit = [v for v in _VOCAB if len(v) == len(lw) and sorted(v) == sorted(lw)][:1]     # swapped letters ('opne', 'tmeplates')
         if not hit:
             hit = difflib.get_close_matches(lw, _VOCAB, n=1, cutoff=0.8)
         return hit[0] if hit else w
-    return re.sub(r"[A-Za-z]{4,}", one, text)
+    return re.sub(r"(?<![\w'’])[A-Za-z]{4,}(?![\w'’])", one, text)
 
 
 def instant(text: str):
@@ -177,7 +195,7 @@ _DIRECT = [   # plain questions with one obvious answer: run the read-only tool 
     (re.compile(r"\binbox summary\b|\bsummari[sz]e my inbox\b|\bwhat needs (a )?repl(y|ies)\b", re.I), "inbox_summary", {}, "inbox"),
     (re.compile(r"\bhow (are|is) my (emails?|campaigns?|outreach) (doing|performing)\b|\banalytics overview\b", re.I), "analytics_overview", {}, "analytics"),
 ]
-_UNSUPPORTED = re.compile(r"\b(pause|stop|resume)\b.*\b(all|every)\b.*\bcampaigns?\b|\b(billing|invoice|subscription|payment)\b", re.I)
+_UNSUPPORTED = re.compile(r"\b(pause|stop|resume)\b.*\b(all|every)\b.*\bcampaigns?\b|\b(my|our|change|cancel|update|upgrade|manage|view|pay)\b.*\b(billing|subscriptions?|payments?)\b", re.I)
 
 
 _WRITE = re.compile(r"\b(cancel|delete|remove|stop|send|schedule|start|pause|resume|create|draft|write|reply|follow up with|compose|make|set up)\b", re.I)
@@ -316,12 +334,62 @@ def chat(db: Session, conv: Optional[AssistantConversation], text: str, tz: str 
     if quick:
         return _finish(db, conv, user_msg, quick[0], [], quick[1], None, None)
 
-    if _UNSUPPORTED.search(text):
+    if _UNSUPPORTED.search(text) and not re.search(r"\b(emails?|mails?|subject|messages?|sent|inbox)\b", text, re.I):   # "emails about my invoice" is a mail question
         return _finish(db, conv, user_msg, "I can't do that one from here. I can pause or resume a single follow-up, cancel a scheduled email, "
                        "or take you to the right page. Which would you like?", [], [], None, None)
     la = local_answer(norm, page)
     if la:
         return _finish(db, conv, user_msg, la, [], [], None, None)
+    from backend.assistant import compose
+    sm = compose.match_send(text)
+    if sm:                                                                 # "send mail to a@b.com that I'm not coming tomorrow": write it, then ask OK before sending
+        emit("status", "Writing your email")
+        ai_down = False
+        try:
+            subject, body = compose.write_email(f"Email to {sm[0]}: {sm[1]}", compose.sender_name(db), tz, lambda st: emit("status", st))
+        except Exception:
+            db.rollback()
+            ai_down = True                                                 # AI busy or out of quota: still do the job with the user's own words
+            subject, body = compose.plain_email(sm[1], compose.sender_name(db))
+        res = run_tool(Ctx(db=db, tz=tz, conversation_id=conv.id), {"tool": "send_email", "args": {"to": sm[0], "subject": subject, "body": body}})
+        if not res.ok or not res.pending_action:
+            return _finish(db, conv, user_msg, f"I wrote the email but couldn't prepare it to send: {res.error or 'unknown problem'}.", [{"type": "drafts", "title": "Draft email", "items": [{"to": sm[0], "subject": subject, "body": body}]}], [], None, None)
+        a = scoped(db, AssistantAction).filter(AssistantAction.id == res.pending_action).first()
+        cards = [{"type": "drafts", "title": "Email to send", "items": [{"to": sm[0], "subject": subject, "body": body}]}, {"type": "confirm", "action_id": a.id, "summary": a.summary}]
+        return _finish(db, conv, user_msg, (f"The AI service is unavailable right now, so I used your own words. Subject: {subject}. " if ai_down else f"I wrote it. Subject: {subject}. ") + "Nothing has been sent yet. Confirm below, or say yes, to send it.", cards, [], None, res.pending_action)
+
+    brief = compose.match(text)
+    if brief is not None:                                                  # "write an email for 2 days leave": one model call, subject + body
+        if not brief:
+            return _finish(db, conv, user_msg, "Happy to write it. What is the email about, and who is it for? For example: \u201cwrite an email to my manager "
+                           "asking for 2 days leave\u201d.", [], [], None, None)
+        emit("status", "Writing your email")
+        try:
+            subject, body = compose.write_email(brief, compose.sender_name(db), tz, lambda st: emit("status", st))
+        except TimeoutError:
+            return _finish(db, conv, user_msg, "The AI service is slow right now and didn't finish your email. Nothing was lost: say \u201ctry again\u201d "
+                           "or send the same request again.", [], [], None, None)
+        except Exception:
+            db.rollback()
+            return _finish(db, conv, user_msg, "I couldn't reach the AI service just now, so I haven't written the email. Please try again in a moment.", [], [], None, None)
+        to = (re.search(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", brief) or [None])[0] if re.search(r"@", brief) else ""
+        card = {"type": "drafts", "title": "Draft email", "items": [{"to": to or "", "subject": subject, "body": body}]}
+        return _finish(db, conv, user_msg, f"Here's your draft. Subject: {subject}. " + ("Say \u201csend it\u201d to prepare it for your OK, or tell me what to change."
+                       if to else "Tell me who to send it to, or what to change."), [card], [], None, None)
+
+    recent = scoped(db, AssistantMessage).filter(AssistantMessage.conversation_id == conv.id, AssistantMessage.id != user_msg.id) \
+        .order_by(AssistantMessage.id.desc()).limit(8).all()[::-1]          # bounded: a long chat must not slow every turn
+
+    try:                                                                 # questions about the user's own mail: answered from the database, no model call
+        from backend.assistant import mailquery
+        mq = mailquery.answer_text(db, text, tz, [m.content for m in recent if m.role == "user"])
+    except Exception:
+        db.rollback()
+        mq = None
+    if mq is not None:
+        emit("status", "Looking that up")
+        return _finish(db, conv, user_msg, mq.say, [mq.card] if mq.card else [], [], [{"tool": "query_mail", "items": mq.refs}] if mq.refs else None, None)
+
     dq = direct(text)
     if dq:
         emit("status", "Looking that up")
@@ -330,9 +398,7 @@ def chat(db: Session, conv: Optional[AssistantConversation], text: str, tz: str 
         return _finish(db, conv, user_msg, _direct_say(dq[2], res), [res.card] if res.ok and res.card else [], list(res.ui) if res.ok else [],
                        [{"tool": dq[0], "items": res.refs}] if res.refs else None, None)
 
-    recent = scoped(db, AssistantMessage).filter(AssistantMessage.conversation_id == conv.id, AssistantMessage.id != user_msg.id) \
-        .order_by(AssistantMessage.id.desc()).limit(8).all()[::-1]          # bounded: a long chat must not slow every turn
-    history = [{"role": m.role, "content": m.content} for m in recent] + [{"role": "user", "content": text.strip()}]
+    history = [{"role": m.role, "content": m.content + _draft_text(m)} for m in recent] + [{"role": "user", "content": text.strip()}]
     refs_block = _refs_block(recent)
     note = (f'There is an action waiting for the user\'s confirmation: "{pending.summary}". Do not prepare it again; remind them to confirm if relevant.'
             if pending else "")
@@ -370,6 +436,10 @@ def chat(db: Session, conv: Optional[AssistantConversation], text: str, tz: str 
             if pending_id:                                   # stop here: the user decides what happens next (no extra model call)
                 say = plan.say
                 break
+            if all(c.get("tool") in ("query_mail", "read_replies") for c in plan.calls) and not any("error" in x for x in scratch[-len(plan.calls):]):
+                say = " ".join(str(x["result"].get("answer", "")) for x in scratch[-len(plan.calls):] if "result" in x).strip() or plan.say     # the answer comes from the data
+                emit("delta", say)
+                break
             if plan.final and cards and plan.say.strip() and all(c.get("tool") in REGISTRY and REGISTRY[c["tool"]].risk == "read" for c in plan.calls) \
                     and not any("error" in x for x in scratch[-len(plan.calls):]):
                 n = sum(len(c.get("rows", [])) for c in cards if c.get("rows") is not None)
@@ -383,7 +453,7 @@ def chat(db: Session, conv: Optional[AssistantConversation], text: str, tz: str 
         else:
             say = "That took more steps than I allow in one go. Tell me which part to continue with."
     except TimeoutError:
-        return _finish(db, conv, user_msg, "That took too long, so I stopped. Nothing was changed. Please try again.", [], [], None, None)
+        return _finish(db, conv, user_msg, "That took too long, so I stopped. Nothing was changed. Please try again, or ask it another way, for example \u201cemails I sent on 8 Dec\u201d or \u201cwho hasn't replied?\u201d.", [], [], None, None)
     except Exception:
         db.rollback()
         return _finish(db, conv, user_msg, "I could not reach the AI service just now, so I did nothing. Please try again in a moment.", [], [], None, None)
@@ -392,6 +462,8 @@ def chat(db: Session, conv: Optional[AssistantConversation], text: str, tz: str 
         a = scoped(db, AssistantAction).filter(AssistantAction.id == pending_id).first()
         say = (say.strip() + "\n\n" if say.strip() else "") + "Nothing has been done yet. Confirm below, or say yes, to go ahead."
         cards.append({"type": "confirm", "action_id": a.id, "summary": a.summary})
+    if not say.strip() and not cards and not ui:
+        say = "I'm not sure I understood that. Could you say it another way?"          # never answer with nothing
     return _finish(db, conv, user_msg, say.strip() or "Done.", cards, ui, refs, pending_id)
 
 
