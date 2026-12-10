@@ -416,3 +416,18 @@ def test_attachments_go_out_with_send_and_schedule(ai, fake_gmail, monkeypatch):
     rows = db.query(ScheduledEmail).filter_by(owner_email="sr2@x.com").all()
     assert rows and all("cv.pdf" in (x.attachment_names or "") for x in rows)
     db.close()
+
+
+# ---------------------------------------------------------------- awkward real-world files
+
+def test_name_and_angle_brackets_mailto_and_title_row_are_understood():
+    d = svc.parse_file("x.csv", b"My contacts\nName,Email\nA,Rahul K <rahul@x.com>\nB,mailto:b@x.com\n,\"Priya P\" <p@x.com>\n")
+    assert d["columns"] == ["Name", "Email"]
+    b = svc.build_recipients(d["rows"], d["suggested_mapping"], [])
+    assert [(v["email"], v["name"]) for v in b["valid"]] == [("rahul@x.com", "A"), ("b@x.com", "B"), ("p@x.com", "Priya P")]
+    assert not b["invalid"]
+
+
+def test_address_only_column_is_found_when_headers_are_unhelpful():
+    d = svc.parse_file("x.csv", b"Who,Where\nRahul,Rahul <rahul@x.com>\nPriya,priya@x.com\n")
+    assert d["suggested_mapping"]["email"] == "Where"

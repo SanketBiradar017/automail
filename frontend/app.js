@@ -42,6 +42,7 @@ const SCREEN_IDS = {
     templates: "screenTemplates",
     inbox: "screenInbox",
     inboxanalysis: "screenInboxAnalysis",
+    assistant: "screenAssistant",
     sent: "screenSent",
     replies: "screenReplies",
     analytics: "screenAnalytics",
@@ -57,7 +58,7 @@ const SCREEN_IDS = {
 let bulkEmailsList = [];
 
 
-const BARE_SCREENS = ["templates", "inbox", "inboxanalysis", "sent", "replies", "analytics", "history", "schedule", "followups"];
+const BARE_SCREENS = ["templates", "assistant", "inbox", "inboxanalysis", "sent", "replies", "analytics", "history", "schedule", "followups"];
 
 function showScreen(name) {
 
@@ -1188,12 +1189,15 @@ function displayBulkResults(data) {
 function switchTab(tab, fromHistory) {
     try {
         document.querySelectorAll(".nav-btn").forEach(btn => {
-            btn.classList.toggle("active", btn.dataset.tab === tab);
+            const on = btn.dataset.tab === tab;
+            btn.classList.toggle("active", on);
+            // phones: the tab strip scrolls sideways, so keep the current tab in view
+            if (on && window.innerWidth <= 980 && btn.scrollIntoView) btn.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
         });
 
         const screens = {
             home: "home", compose: "form", bulk: "bulk", history: "history",
-            schedule: "schedule", followups: "followups", analytics: "analytics", replies: "replies", inbox: "inbox", inboxanalysis: "inboxanalysis", sent: "sent", templates: "templates"
+            schedule: "schedule", followups: "followups", analytics: "analytics", replies: "replies", inbox: "inbox", inboxanalysis: "inboxanalysis", sent: "sent", templates: "templates", assistant: "assistant"
         };
         const loaders = {
             home: () => window.refreshHomeStats && window.refreshHomeStats(),
@@ -1204,6 +1208,7 @@ function switchTab(tab, fromHistory) {
             templates: () => window.loadTemplates && window.loadTemplates(),
             inbox: () => window.loadInbox && window.loadInbox(),
             inboxanalysis: () => window.loadInboxAnalysis && window.loadInboxAnalysis(),
+            assistant: () => window.loadAssistant && window.loadAssistant(),
             sent: () => window.loadSent && window.loadSent(),
             replies: () => window.loadReplyInbox && window.loadReplyInbox(),
             analytics: () => window.loadAnalytics && window.loadAnalytics()
@@ -1829,7 +1834,7 @@ function scheduleCardHtml(s) {
             <div class="campaign-info">
                 <p class="campaign-subject">${escapeHtml(s.subject)} ${recurrenceLabel}</p>
                 <p class="campaign-meta">
-                    <span class="rp-to">To: ${Avatar.html(s.recipient_email, "sm")}${escapeHtml(s.recipient_email)}</span>
+                    <span class="rp-to"><span class="rp-lbl">To:</span> ${Avatar.html(s.recipient_email, "sm")}${escapeHtml(s.recipient_email)}</span>
                     <span class="status-badge ${s.status}">${s.status.toUpperCase()}</span>
                 </p>
                 <p class="campaign-date">🕒 ${escapeHtml(timeLabel)} (${escapeHtml(s.timezone)})</p>
@@ -2087,7 +2092,7 @@ function followupCardHtml(f) {
             <div class="campaign-info">
                 <p class="campaign-subject">${escapeHtml(f.original_subject)}</p>
                 <p class="campaign-meta">
-                    <span class="rp-to">To: ${Avatar.html(f.recipient_email, "sm")}${escapeHtml(f.recipient_email)}</span>
+                    <span class="rp-to"><span class="rp-lbl">To:</span> ${Avatar.html(f.recipient_email, "sm")}${escapeHtml(f.recipient_email)}</span>
                     <span class="status-badge ${f.status}">${f.status.toUpperCase()}</span>
                     ${Ticks.html(f.tracking, { label: true })}
                 </p>
@@ -2458,7 +2463,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /* ---------- Browser Back / Forward ---------- */
 
-const VALID_TABS = ["home", "compose", "bulk", "history", "schedule", "followups", "templates", "inbox", "inboxanalysis", "sent", "replies", "analytics"];
+const VALID_TABS = ["home", "assistant", "compose", "bulk", "history", "schedule", "followups", "templates", "inbox", "inboxanalysis", "sent", "replies", "analytics"];
 function tabFromHash() {
     const t = (window.location.hash || "").replace(/^#/, "");
     return VALID_TABS.includes(t) ? t : null;

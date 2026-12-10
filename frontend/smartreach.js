@@ -166,13 +166,20 @@
         checkMapping();
     }
 
+    // "Rahul <rahul@x.com>" and "mailto:rahul@x.com" are accepted (the server does the same)
+    function cleanAddr(v) {
+        v = String(v || "").trim().replace(/^mailto:/i, "").trim();
+        const m = v.match(/^"?[^"<>]*?"?\s*<\s*([^<>\s]+)\s*>$/);
+        return m ? m[1] : v;
+    }
+
     function checkMapping() {
         const col = S.mapping.email, box = $("srCheck"), btn = $("srTo3");
         if (!col) { box.innerHTML = `<span class="sr-bad">Choose the column that holds email addresses.</span>`; btn.disabled = true; return; }
         let ok = 0, bad = 0, dup = 0; const seen = new Set();
         for (const r of S.parsed.rows) {
-            const v = (r[col] || "").trim();
-            if (!v || !EMAIL.test(v)) { if (v) bad++; continue; }
+            const v = cleanAddr(r[col]);
+            if (!v || !EMAIL.test(v)) { if (r[col] && r[col].trim()) bad++; continue; }
             if (seen.has(v.toLowerCase())) dup++; else { seen.add(v.toLowerCase()); ok++; }
         }
         box.innerHTML = `<span class="sr-good">${ok} valid</span>${bad ? ` · <span class="sr-bad">${bad} invalid (skipped)</span>` : ""}${dup ? ` · <span class="sr-warn">${dup} duplicate${dup > 1 ? "s" : ""} (skipped)</span>` : ""}`;
@@ -717,5 +724,6 @@
         p.addEventListener("focusout", (e) => { if (e.target.closest("#srList")) onListFocusOut(e); });
     }
 
+    window.smartSendOpen = (id) => openCampaign(Number(id));      // used by the AI Copilot ("open my campaign")
     document.addEventListener("DOMContentLoaded", init);
 })();

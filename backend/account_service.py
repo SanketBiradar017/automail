@@ -4,7 +4,8 @@ import shutil
 
 from backend.database import SessionLocal
 from backend.models import (
-    AuthToken, Email, EmailCampaign, EmailTemplate, FollowUpSequence, ScheduledEmail, TemplateFavorite,
+    AssistantAction, AssistantConversation, AssistantDraftSet, AssistantMessage, AuthToken, Email, EmailCampaign,
+    EmailTemplate, FollowUpSequence, InboxMessage, ScheduledEmail, SmartReachCampaign, SmartReachRecipient, TemplateFavorite,
     UserAccount,
 )
 from backend.scheduler import cancel_job
@@ -40,6 +41,13 @@ def delete_current_account_data() -> dict:
             db.delete(e)
         counts["templates"] = db.query(EmailTemplate).filter(EmailTemplate.owner_email == user).delete()
         db.query(TemplateFavorite).filter(TemplateFavorite.owner_email == user).delete()
+        counts["inbox_messages"] = db.query(InboxMessage).filter(InboxMessage.owner_email == user).delete()
+        db.query(SmartReachRecipient).filter(SmartReachRecipient.owner_email == user).delete()
+        counts["smart_send_campaigns"] = db.query(SmartReachCampaign).filter(SmartReachCampaign.owner_email == user).delete()
+        db.query(AssistantMessage).filter(AssistantMessage.owner_email == user).delete()
+        counts["assistant_chats"] = db.query(AssistantConversation).filter(AssistantConversation.owner_email == user).delete()
+        db.query(AssistantAction).filter(AssistantAction.owner_email == user).delete()
+        db.query(AssistantDraftSet).filter(AssistantDraftSet.owner_email == user).delete()
         db.commit()
     finally:
         db.close()

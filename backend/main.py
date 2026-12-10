@@ -17,6 +17,7 @@ from backend.routes.template_routes import router as template_router
 from backend.routes.avatar_routes import router as avatar_router
 from backend.routes.tracking_routes import router as tracking_router
 from backend.routes.smartreach_routes import router as smartreach_router
+from backend.routes.assistant_routes import router as assistant_router
 from backend.routes.inbox_analysis_routes import router as inbox_analysis_router
 from backend.database import init_db
 from backend.admin import models as _admin_models  # noqa: F401  (register admin tables)
@@ -62,6 +63,7 @@ app.include_router(template_router)
 app.include_router(avatar_router)
 app.include_router(tracking_router)
 app.include_router(smartreach_router)
+app.include_router(assistant_router)
 app.include_router(inbox_analysis_router)
 app.include_router(admin_auth_router)
 app.include_router(admin_router)

@@ -53,10 +53,23 @@ def _tidy_headers(raw: List[str]) -> List[str]:
     return out
 
 
+def clean_address(v: str) -> Tuple[str, str]:
+    """'Rahul <rahul@x.com>' -> ('rahul@x.com', 'Rahul'); 'mailto:a@x.com' -> ('a@x.com', ''). Anything else is returned unchanged."""
+    v = (v or "").strip()
+    if v.lower().startswith("mailto:"):
+        v = v[7:].strip()
+    m = re.match(r'^\s*"?([^"<>]*?)"?\s*<\s*([^<>\s]+)\s*>\s*$', v)
+    return (m.group(2), m.group(1).strip()) if m else (v, "")
+
+
 def _rows_from_matrix(matrix: List[List[str]]) -> Tuple[List[str], List[dict]]:
     matrix = [r for r in matrix if any(c for c in r)]
     if not matrix:
         raise ValueError("The file has no data.")
+    # a title line above the real header ("My contacts") must not be taken for the column names
+    widest = max(sum(1 for c in r if c) for r in matrix[:8])
+    start = next((i for i, r in enumerate(matrix[:8]) if sum(1 for c in r if c) >= max(2, (widest + 1) // 2)), 0)
+    matrix = matrix[start:]
     headers = _tidy_headers(matrix[0])
     rows = []
     for r in matrix[1:]:
@@ -157,7 +170,7 @@ def suggest_mapping(columns: List[str], rows: Optional[List[dict]] = None) -> Di
 
     def mostly_addresses(c):
         vals = [r.get(c, "") for r in (rows or [])[:50] if r.get(c, "")]
-        return bool(vals) and sum(1 for v in vals if EMAIL_REGEX.match(v)) * 2 >= len(vals)
+        return bool(vals) and sum(1 for v in vals if EMAIL_REGEX.match(clean_address(v)[0])) * 2 >= len(vals)
 
     for w in SYNONYMS["email"]:                             # the email column first, so "Contact" holding
         hit = next((c for c in columns if _norm(c) == w), None)   # addresses is not mistaken for a name
@@ -168,7 +181,7 @@ def suggest_mapping(columns: List[str], rows: Optional[List[dict]] = None) -> Di
     if not mapping["email"] and rows:                       # no usable header: find the column full of addresses
         best, best_n = None, 0
         for c in columns:
-            n = sum(1 for r in rows[:50] if EMAIL_REGEX.match(r.get(c, "")))
+            n = sum(1 for r in rows[:50] if EMAIL_REGEX.match(clean_address(r.get(c, ""))[0]))
             if n > best_n:
                 best, best_n = c, n
         if best_n:
@@ -200,7 +213,7 @@ def build_recipients(rows: List[dict], mapping: dict, custom_fields: List[str]) 
         raise ValueError("Choose which column holds the email address.")
     valid, invalid, duplicates, seen = [], [], [], set()
     for i, row in enumerate(rows, 2):                       # row 1 is the header
-        addr = (row.get(email_col) or "").strip()
+        addr, shown_name = clean_address(row.get(email_col) or "")
         if not addr:
             invalid.append({"row": i, "email": "", "reason": "Missing email address"})
             continue
@@ -222,6 +235,7 @@ def build_recipients(rows: List[dict], mapping: dict, custom_fields: List[str]) 
             if v and col not in (email_col, mapping.get("name"), mapping.get("company"), mapping.get("position")):
                 fields[col[:60]] = v[:300]
         name = (row.get(mapping["name"]) or "").strip()[:200] if mapping.get("name") else ""
+        name = name or shown_name[:200]
         valid.append({"row": i, "email": addr, "name": name, "fields": fields})
     return {"valid": valid, "invalid": invalid, "duplicates": duplicates}
 

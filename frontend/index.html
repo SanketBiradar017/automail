@@ -25,7 +25,7 @@
 
     <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/final/favicon-32.png">
     <link rel="apple-touch-icon" href="/static/brand/final/favicon-192.png">
-    <link rel="stylesheet" href="/static/style.css?v=120">
+    <link rel="stylesheet" href="/static/style.css?v=145">
 
 </head>
 
@@ -37,6 +37,7 @@
 
         <nav class="nav-menu">
             <button class="nav-btn active" type="button" data-tab="home"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span>Home</span></button>
+            <button class="nav-btn" type="button" data-tab="assistant"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z"/><path d="M9 11.5h.01M12 11.5h.01M15 11.5h.01"/></svg><span>Copilot</span></button>
             <button class="nav-btn" type="button" data-tab="compose"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Compose</span></button>
             <button class="nav-btn" type="button" data-tab="bulk"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg><span>Bulk</span></button>
             <button class="nav-btn" type="button" data-tab="history"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span>History</span></button>
@@ -162,8 +163,10 @@
                 <p>One workspace from first draft to measurable results.</p>
             </div>
 
+
             <div class="feature-grid">
-                <article class="feature scroll-reveal" style="--d:0s" data-goto="compose"><div class="feature-ico">✉</div><h3>AI compose</h3><p>Describe what you need; Gemini drafts a clean, personal email in seconds.</p></article>
+                <article class="feature scroll-reveal" style="--d:0s" data-goto="assistant"><div class="feature-ico">🎙</div><h3>AI Copilot <em class="feature-new">new</em></h3><p>Talk or type to run the whole app: open screens, find who hasn't replied, prepare follow-ups and schedule them. It always asks before sending.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.04s" data-goto="compose"><div class="feature-ico">✉</div><h3>AI compose</h3><p>Describe what you need; Gemini drafts a clean, personal email in seconds.</p></article>
                 <article class="feature scroll-reveal" style="--d:0.08s" data-goto="bulk" data-mode="smartreach"><div class="feature-ico">🎯</div><h3>Smart Send AI <em class="feature-new">new</em></h3><p>Upload a list and get a different, personalised email for every person. Review, edit and approve each one before anything is sent.</p></article>
                 <article class="feature scroll-reveal" style="--d:0.16s" data-goto="inboxanalysis"><div class="feature-ico">🧠</div><h3>Inbox Analysis <em class="feature-new">new</em></h3><p>AI sorts your inbox by what needs you: replies due, tasks, meetings and deadlines ranked Critical to Low.</p></article>
                 <article class="feature scroll-reveal" style="--d:0.24s" data-goto="bulk"><div class="feature-ico">📨</div><h3>Bulk campaigns</h3><p>Paste or upload a CSV and send up to 500 emails at once, or switch to Smart Send AI for personalised ones.</p></article>
@@ -171,8 +174,26 @@
                 <article class="feature scroll-reveal" style="--d:0.40s" data-goto="followups"><div class="feature-ico">🔁</div><h3>Auto follow-ups</h3><p>Threaded nudges that stop the moment the recipient replies.</p></article>
                 <article class="feature scroll-reveal" style="--d:0.48s" data-goto="analytics"><div class="feature-ico">📊</div><h3>Analytics &amp; insights</h3><p>Reply and bounce rates, unanswered emails, failures, follow-up suggestions and AI insights.</p></article>
                 <article class="feature scroll-reveal" style="--d:0.56s" data-goto="replies"><div class="feature-ico">💬</div><h3>Reply Assistant</h3><p>Read the thread, spot what needs answering, and get a draft reply. Nothing is sent until you click Send.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.72s" data-goto="templates"><div class="feature-ico">📑</div><h3>Template library</h3><p>Start from ready-made templates or save your own, then personalise them with AI.</p></article>
+                <article class="feature scroll-reveal" style="--d:0.80s" data-goto="inbox"><div class="feature-ico">📥</div><h3>Gmail inbox</h3><p>Browse your Gmail inbox and open conversations without leaving AutoMail.</p></article>
                 <article class="feature scroll-reveal" style="--d:0.64s" data-goto="history"><div class="feature-ico">🔒</div><h3>Your Gmail, your data</h3><p>Sends from your own account. Tokens are encrypted at rest.</p></article>
             </div>
+
+            <aside class="copilot-tip scroll-reveal" aria-label="How to use the AI Copilot">
+                <div class="ct-bot pf-wrap" aria-hidden="true">
+                    <img class="pf-base" src="/static/brand/final/copilot-plane-base.png" alt="" width="382" height="315" decoding="async" loading="lazy">
+                    <img class="pf-prop" src="/static/brand/final/copilot-plane-prop.png" alt="" width="200" height="200" decoding="async" loading="lazy">
+                    <img class="pf-hub" src="/static/brand/final/copilot-plane-hub.png" alt="" width="40" height="40" decoding="async" loading="lazy">
+                </div>
+                <div class="ct-copy">
+                    <strong>Meet your AI Copilot</strong>
+                    <ul>
+                        <li><b>Open:</b> tap the floating AI Pilot (or the Copilot tab). <b>Minimize:</b> press ✕ — it also shrinks itself after taking you to a feature.</li>
+                        <li><b>Voice Agent:</b> flip the <span class="ct-pill">📮 Voice Agent</span> switch in the chat header to ON for hands-free talking, OFF to stop listening.</li>
+                        <li>Use the <span class="ct-pill">🧑‍✈️ AI Pilot</span> switch to keep your AI Pilot always visible or show it only when needed.</li>
+                    </ul>
+                </div>
+            </aside>
 
             <div class="home-section-head scroll-reveal">
                 <h2>How it works</h2>
@@ -766,6 +787,16 @@
 
             </div>
 
+            <div class="screen" id="screenAssistant">
+                <div class="an-head">
+                    <div>
+                        <h2>AI Copilot</h2>
+                        <p class="subtitle">Talk or type. It can open any screen, find who hasn't replied, prepare follow-ups and schedule them. It always asks before sending, scheduling or cancelling.</p>
+                    </div>
+                </div>
+                <div id="asPageSlot"></div>
+            </div>
+
             <div class="screen" id="screenInboxAnalysis">
 
                 <div class="an-head">
@@ -1151,15 +1182,16 @@
     <script src="/static/session.js?v=3"></script>
     <script src="/static/avatars.js?v=1"></script>
     <script src="/static/ticks.js?v=3"></script>
-    <script src="/static/app.js?v=50"></script>
+    <script src="/static/app.js?v=53"></script>
     <script src="/static/account.js?v=3"></script>
     <script src="/static/home.js?v=4"></script>
     <script src="/static/globe.js?v=6"></script>
     <script src="/static/analytics.js?v=19"></script>
     <script src="/static/engagement.js?v=4"></script>
     <script src="/static/insights.js?v=2"></script>
-    <script src="/static/smartreach.js?v=7"></script>
+    <script src="/static/smartreach.js?v=9"></script>
     <script src="/static/inbox_analysis.js?v=1"></script>
+    <script src="/static/assistant.js?v=17"></script>
     <script src="/static/replies.js?v=10"></script>
     <script src="/static/inbox.js?v=9"></script>
     <script src="/static/templates.js?v=3"></script>

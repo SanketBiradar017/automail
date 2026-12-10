@@ -357,3 +357,63 @@ class InboxMessage(Base):
     deadline_all_day = Column(Boolean, default=False)
     tasks = Column(Text, nullable=True)             # JSON list
     key_points = Column(Text, nullable=True)        # JSON list
+
+
+class AssistantConversation(Base):
+    """AI Copilot chat. Everything the assistant does for a user is stored under their owner_email."""
+    __tablename__ = "assistant_conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
+    title = Column(String(120), nullable=False, default="New chat")
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    messages = relationship("AssistantMessage", back_populates="conversation", cascade="all, delete-orphan",
+                            order_by="AssistantMessage.id")
+
+
+class AssistantMessage(Base):
+    __tablename__ = "assistant_messages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(Integer, ForeignKey("assistant_conversations.id"), nullable=False, index=True)
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
+    role = Column(String(12), nullable=False)             # user | assistant
+    content = Column(Text, nullable=False)
+    cards = Column(Text, nullable=True)                   # JSON: tables / stats / drafts / confirmations shown to the user
+    ui = Column(Text, nullable=True)                      # JSON: navigate / theme actions for the browser
+    refs = Column(Text, nullable=True)                    # JSON: what "the second one" refers to in this message
+    action_id = Column(String(40), nullable=True)         # confirmation this message is asking for
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    conversation = relationship("AssistantConversation", back_populates="messages")
+
+
+class AssistantAction(Base):
+    """A consequential step (send, schedule, cancel) prepared by the assistant. Nothing happens until the user
+    confirms; the status column is claimed atomically so a double click or a second tab can never run it twice."""
+    __tablename__ = "assistant_actions"
+
+    id = Column(String(40), primary_key=True)
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
+    conversation_id = Column(Integer, nullable=True, index=True)
+    tool = Column(String(60), nullable=False)
+    args = Column(Text, nullable=False)                   # JSON, validated when it was prepared
+    summary = Column(Text, nullable=False)
+    status = Column(String(12), nullable=False, default="pending")   # pending | running | done | failed | cancelled | expired
+    result = Column(Text, nullable=True)                  # JSON, only ever written from what the backend really did
+    created_at = Column(DateTime, default=datetime.utcnow)
+    resolved_at = Column(DateTime, nullable=True)
+
+
+class AssistantDraftSet(Base):
+    """Emails the assistant wrote but has not scheduled or sent. Referenced by id from a later confirmed action."""
+    __tablename__ = "assistant_draft_sets"
+
+    id = Column(String(40), primary_key=True)
+    owner_email = Column(String(255), nullable=True, index=True, default=current_user)
+    conversation_id = Column(Integer, nullable=True)
+    items = Column(Text, nullable=False)                  # JSON [{email_id, to, name, subject, body}]
+    status = Column(String(12), nullable=False, default="draft")     # draft | scheduled
+    created_at = Column(DateTime, default=datetime.utcnow)
