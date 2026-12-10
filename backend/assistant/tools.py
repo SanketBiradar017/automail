@@ -1,4 +1,4 @@
-"""The Copilot's allowlisted tool registry.
+"""The Pilot's allowlisted tool registry.
 
 The model can only ever *ask* for one of these tools by name with arguments that must validate against the tool's schema.
 Every tool works through the app's existing services and route functions, always inside the signed-in user's scope.

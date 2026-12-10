@@ -1,4 +1,4 @@
-/* AI Copilot: chat + voice front end for /api/assistant. One chat instance lives either on the Assistant page or in a docked panel
+/* AI Pilot: chat + voice front end for /api/assistant. One chat instance lives either on the Assistant page or in a docked panel
    (so it stays on screen while the app navigates under it). Everything that changes data is confirmed by the user in the chat. */
 (function () {
     const $ = (id) => document.getElementById(id);
@@ -9,12 +9,13 @@
     const LS = { get: (k, d) => { try { const v = localStorage.getItem("as_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
                  set: (k, v) => { try { localStorage.setItem("as_" + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
 
+    const SAVED = { max: LS.get("max", false), open: LS.get("open", false), peek: LS.get("peek", false), cid: LS.get("cid", undefined) };   // what the panel looked like before a page refresh
     const S = {
         cid: null, convs: [], busy: false, queue: [], state: "idle",          // idle | listening | thinking | executing | speaking
         voiceOn: LS.get("voiceOn", false), muted: false, continuous: false, ptt: false, paused: false,
         voiceURI: LS.get("voiceURI", ""), rate: LS.get("rate", 1), dockOpen: false, built: false, listOpen: false,
         rec: null, spoken: "", slowTimer: null,
-        agent: LS.get("agent", false), pin: LS.get("pin", true), peek: false, needGesture: false, hidden: false, lastText: "", lastAt: 0, ctl: null, offline: false,
+        agent: LS.get("agent", false), pin: LS.get("pin", false), peek: SAVED.peek, max: SAVED.max, needGesture: false, hidden: false, lastText: "", lastAt: 0, ctl: null, offline: false,
     };
     const SUGGESTIONS = ["Open analytics", "Show my scheduled emails", "Who hasn't replied this month?", "Switch to dark mode", "How is my inbox looking?"];
 
@@ -40,12 +41,14 @@
           <section class="as-chat">
             <div class="as-head">
               <button type="button" class="as-icon as-list-btn" data-as="toggle-list" aria-label="Show conversations" title="Conversations">☰</button>
-              <div class="as-title"><strong>AI Copilot</strong><span id="asSub">Ask in words or by voice</span></div>
+              <div class="as-title"><strong>AI Pilot</strong><span id="asSub">Ask in words or by voice</span></div>
               <button type="button" class="as-agent" id="asAgentBtn" data-as="agent" role="switch" aria-checked="false" title="Voice Agent: hands-free, always listening while ON">
                 <span class="as-agent-ico" aria-hidden="true">📮</span><span class="as-agent-lbl">Voice Agent</span><b id="asAgentState">OFF</b></button>
-              <button type="button" class="as-agent as-pin" id="asPinBtn" data-as="pin" role="switch" aria-checked="true" title="AI Pilot: ON keeps it on screen; OFF shows it only after Copilot takes you to a feature">
-                <span class="as-agent-ico" aria-hidden="true">🧑‍✈️</span><span class="as-agent-lbl">AI Pilot</span><b id="asPinState">ON</b></button>
+              <button type="button" class="as-agent as-pin" id="asPinBtn" data-as="pin" role="switch" aria-checked="false" title="AI Pilot: ON keeps it on screen; OFF shows it only after Pilot takes you to a feature">
+                <span class="as-agent-ico" aria-hidden="true">🧑‍✈️</span><span class="as-agent-lbl">AI Pilot</span><b id="asPinState">OFF</b></button>
               <button type="button" class="as-icon" data-as="settings" aria-label="Voice settings" title="Voice settings">⚙</button>
+              <button type="button" class="as-icon as-dock-min" data-as="minimize-dock" aria-label="Minimize to icon" title="Minimize to icon">–</button>
+              <button type="button" class="as-icon as-dock-max" id="asMaxBtn" data-as="maximize-dock" aria-label="Maximize to full screen" title="Maximize">⛶</button>
               <button type="button" class="as-icon as-dock-close" data-as="close-dock" aria-label="Close" title="Close">✕</button>
             </div>
             <div class="as-settings" id="asSettings" hidden>
@@ -118,15 +121,17 @@
         if (onPage && slot) { if (S.root.parentElement !== slot) slot.appendChild(S.root); dock.hidden = true; fab.hidden = true; S.root.classList.remove("in-dock"); }
         else { if (S.root.parentElement !== dock) dock.appendChild(S.root); S.root.classList.add("in-dock");   // always attached, so the Voice Agent keeps running with the panel closed
                dock.hidden = !S.dockOpen; fab.hidden = S.dockOpen || onHome || !(S.pin || S.peek); }   // never over the Home page
-        S.root.classList.toggle("wide", onPage && window.innerWidth >= 900);
+        dock.classList.toggle("max", !!S.max);
+        const mb = $("asMaxBtn"); if (mb) { mb.textContent = S.max ? "❐" : "⛶"; const lbl = S.max ? "Restore size" : "Maximize to full screen"; mb.title = lbl; mb.setAttribute("aria-label", lbl); }
+        S.root.classList.toggle("wide", (onPage || (S.max && S.dockOpen)) && window.innerWidth >= 900);
         const inp = $("asInput"); if (inp) inp.placeholder = window.innerWidth < 640 ? "Ask or tell me what to do…" : "Ask anything, e.g. “Show my scheduled emails”";
-        scrollDown(); paintAgent(); paintControls();
+        LS.set("open", !!S.dockOpen && !onPage); LS.set("peek", !!S.peek); scrollDown(); paintAgent(); paintControls();
     }
 
     function ensureShell() {
         if ($("asFab")) return;
         const fab = document.createElement("button");
-        fab.id = "asFab"; fab.type = "button"; fab.className = "as-fab"; fab.setAttribute("aria-label", "Open AI Copilot"); fab.title = "AI Copilot";
+        fab.id = "asFab"; fab.type = "button"; fab.className = "as-fab"; fab.setAttribute("aria-label", "Open AI Pilot"); fab.title = "AI Pilot";
         fab.classList.add("as-fab-plane");
         const B = "/static/brand/final/copilot-plane-";           // the supplied picture: still artwork + a four-blade propeller layer (the only part that moves) + spinner cap
         fab.innerHTML = `<img class="pf-base" src="${B}base.png" alt="" width="382" height="315" decoding="async" draggable="false">
@@ -139,7 +144,7 @@
         ind.addEventListener("click", openFromIndicator);
         document.body.appendChild(ind);
         const dock = document.createElement("div"); dock.id = "asDock"; dock.className = "as-dock"; dock.hidden = true;
-        dock.setAttribute("role", "dialog"); dock.setAttribute("aria-label", "AI Copilot");
+        dock.setAttribute("role", "dialog"); dock.setAttribute("aria-label", "AI Pilot");
         document.body.append(fab, dock);
     }
 
@@ -148,7 +153,7 @@
     function showWelcome() {
         const box = $("asMsgs"); if (!box) return;
         box.innerHTML = `<div class="as-welcome"><div class="as-welcome-ico" aria-hidden="true">✉</div>
-            <h3>Your AutoMail Copilot</h3>
+            <h3>Your AutoMail Pilot</h3>
             <p>I can open any screen, find who hasn't replied, prepare follow-ups, schedule emails and answer questions about your analytics and inbox.
                I always ask you to confirm before anything is sent, scheduled or cancelled.</p>
             <div class="as-sugg">${SUGGESTIONS.map((s) => `<button type="button" class="as-chip" data-as="suggest" data-text="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`;
@@ -231,7 +236,7 @@
         if (S.err) t = "Something went wrong";
         ind.dataset.state = S.needGesture ? "paused" : S.err ? "error" : S.offline || S.hidden ? "paused" : S.state;
         $("asAgentTip").textContent = "Voice Agent · " + t;
-        ind.setAttribute("aria-label", "Voice Agent is on. " + t + ". Open Copilot.");
+        ind.setAttribute("aria-label", "Voice Agent is on. " + t + ". Open Pilot.");
     }
     function paintControls() {
         const mute = $("asMuteBtn"), talk = $("asTalkBtn");
@@ -400,7 +405,7 @@
         try { synth.getVoices(); const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } catch (e) { /* optional */ }
     }
     let keepWarm = null;
-    function keepModelWarm() {                                      // an idle connection goes cold; one tiny call every 2 minutes while the Copilot is in use keeps replies fast
+    function keepModelWarm() {                                      // an idle connection goes cold; one tiny call every 2 minutes while the Pilot is in use keeps replies fast
         if (keepWarm) return;
         keepWarm = setInterval(() => { if (S.agent || S.dockOpen || document.querySelector(".nav-btn.active")?.dataset.tab === "assistant") { if (!document.hidden) { warmed = false; warm(); } } }, 120000);
     }
@@ -500,7 +505,7 @@
         clearTimeout(S.slowTimer); S.slowTimer = setTimeout(() => S.state === "thinking" && setState("executing", "Working on it…"), 2500);
         try {
             const d = await postStream(text, g, (label) => { const t = $("asStateText"); if (t && (S.state === "thinking" || S.state === "executing")) t.textContent = label + "…"; });
-            S.cid = d.conversation_id; typing(false); S.liveEl?.remove(); S.liveEl = null;
+            S.cid = d.conversation_id; LS.set("cid", S.cid); typing(false); S.liveEl?.remove(); S.liveEl = null;
             (d.resolved || []).forEach(retireCard);                  // a typed or spoken yes/no must also close the card's buttons
             addMsg(d.message, { animate: false }); runUi(d.message.ui || []); loadList();
             S.busy = false; clearTimeout(S.slowTimer);
@@ -547,7 +552,7 @@
             } catch (e) { console.error(e); }
         }
     }
-    /* After the Copilot takes you somewhere, the chat gets out of the way: it shrinks to the floating button so the destination is fully
+    /* After the Pilot takes you somewhere, the chat gets out of the way: it shrinks to the floating button so the destination is fully
        visible and usable. The conversation, the Voice Agent and any speech in progress carry on untouched; tap the button to continue. */
     function minimize() {
         if (!S.built) return;
@@ -584,12 +589,12 @@
     async function openConv(id) {
         try {
             const d = await api(`/api/assistant/conversations/${id}`);
-            S.cid = id; $("asMsgs").innerHTML = "";
+            S.cid = id; LS.set("cid", id); $("asMsgs").innerHTML = "";
             d.messages.forEach((m) => addMsg(m, { animate: false }));
             S.root.classList.remove("list-open"); paintList(); scrollDown();
         } catch (e) { toast(e.message, "error"); }
     }
-    function newChat() { if (!S.agent) stopAll(); S.cid = null; showWelcome(); S.root.classList.remove("list-open"); paintList(); $("asInput")?.focus(); }
+    function newChat() { if (!S.agent) stopAll(); S.cid = null; LS.set("cid", null); showWelcome(); S.root.classList.remove("list-open"); paintList(); $("asInput")?.focus(); }
 
     /* ---------------------------------------------------------------- clicks */
 
@@ -599,6 +604,8 @@
         if (act === "new") newChat();
         else if (act === "toggle-list") S.root.classList.toggle("list-open");
         else if (act === "settings") { const p = $("asSettings"); p.hidden = !p.hidden; fillVoices(); }
+        else if (act === "maximize-dock") { S.max = !S.max; LS.set("max", S.max); place(); }   // full-screen chat; press again to restore the small panel
+        else if (act === "minimize-dock") minimize();   // chat shrinks to the floating AI Pilot icon (shown even when the AI Pilot switch is OFF); everything keeps running
         else if (act === "close-dock") { if (!S.agent) stopAll(); S.dockOpen = false; S.peek = false; place(); }   // the Voice Agent keeps running with the panel closed
         else if (act === "pin") { S.pin = !S.pin; LS.set("pin", S.pin); S.peek = false; place(); }
         else if (act === "agent") { S.agent ? agentOff("Voice Agent is off. I stopped listening.") : agentOn(); }
@@ -631,10 +638,22 @@
     let warmed = false;
     function warm() { if (!warmed) { warmed = true; fetch("/api/assistant/warmup", { method: "POST" }).catch(() => { warmed = false; }); } }
     window.loadAssistant = function () { build(); place(); loadList(); warm(); $("asInput")?.focus({ preventScroll: true }); };
-    window.assistantState = () => ({ dockOpen: S.dockOpen, pin: S.pin, peek: S.peek, agent: S.agent, needGesture: S.needGesture, rec: !!S.rec, state: S.state, voiceOn: S.voiceOn, muted: S.muted, continuous: S.continuous, paused: S.paused, cid: S.cid });
+    window.assistantState = () => ({ dockOpen: S.dockOpen, max: S.max, pin: S.pin, peek: S.peek, agent: S.agent, needGesture: S.needGesture, rec: !!S.rec, state: S.state, voiceOn: S.voiceOn, muted: S.muted, continuous: S.continuous, paused: S.paused, cid: S.cid });
+
+    /* After a refresh the panel comes back as it was: still open if it was open, with the same conversation loaded. */
+    async function restoreAfterRefresh() {
+        if (!SAVED.open || document.querySelector('.nav-btn.active')?.dataset.tab === "assistant") return;
+        try {
+            const d = await api("/api/assistant/conversations");          // 401 when signed out: stay closed
+            build(); S.convs = d.conversations; S.dockOpen = true; S.peek = false; place();
+            const keep = SAVED.cid === undefined ? S.convs[0]?.id : SAVED.cid;   // refreshed before the first reply finished: fall back to the latest chat
+            if (keep && S.convs.some((c) => c.id === keep)) await openConv(keep); else { S.cid = null; LS.set("cid", null); paintList(); }
+            warm();
+        } catch (e) { /* not signed in or offline: leave it closed */ }
+    }
 
     document.addEventListener("DOMContentLoaded", () => {
-        ensureShell(); syncFab();
+        ensureShell(); syncFab(); restoreAfterRefresh();
         const orig = window.switchTab;
         if (typeof orig === "function") window.switchTab = function () { const r = orig.apply(this, arguments); if (S.built) place(); else syncFab(); return r; };
         window.addEventListener("resize", () => S.built && place());

@@ -1,10 +1,10 @@
 # Voice Agent
 
-A persistent, hands-free mode of the AI Copilot. Switch it on once; it keeps listening, answers by voice, and carries on across screens and reloads until you switch it off.
+A persistent, hands-free mode of the AI Pilot. Switch it on once; it keeps listening, answers by voice, and carries on across screens and reloads until you switch it off.
 
 ## Using it
-- Open **Copilot** (nav item or the floating button) and click **Voice Agent ON/OFF** in the panel header.
-- ON: the browser asks for microphone access once. A 📮 indicator appears bottom-right whenever the panel is closed (pulse = listening; tooltip shows Listening / Processing / Speaking / Paused / error). Clicking it opens Copilot.
+- Open **Pilot** (nav item or the floating button) and click **Voice Agent ON/OFF** in the panel header.
+- ON: the browser asks for microphone access once. A 📮 indicator appears bottom-right whenever the panel is closed (pulse = listening; tooltip shows Listening / Processing / Speaking / Paused / error). Clicking it opens Pilot.
 - OFF: microphone released, indicator removed, text chat unchanged.
 - **Esc** or **Stop** silences a reply; the agent goes back to listening.
 - Anything that sends, schedules or cancels needs a spoken "yes" (or the Confirm button). The model never decides that; the server does.
@@ -38,7 +38,7 @@ Not available (it says so): pausing/creating whole bulk campaigns by voice, bill
 - Browser (mocked microphone, speaker and API; desktop + mobile, light + dark): start the server, then `python3 tests/ui/voice_agent_ui.py http://localhost:8000` (needs `pip install playwright && playwright install chromium`).
 
 ## Manual check with a real microphone and speaker (Chrome or Edge)
-1. Sign in, open Copilot, click **Voice Agent**, allow the microphone. Headphones recommended.
+1. Sign in, open Pilot, click **Voice Agent**, allow the microphone. Headphones recommended.
 2. Say "what emails are scheduled" -> hear the answer, then it listens again with no click.
 3. Say "open analytics" -> screen changes while it answers. Close the panel: the 📮 stays; say "open templates" -> it still works.
 4. Say "draft a reply to the latest email from <sender>" -> hear the draft summary. Say "send it" -> it asks for confirmation; say "yes" -> sent. Say "no" instead -> nothing sent.

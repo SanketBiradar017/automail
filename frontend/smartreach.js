@@ -724,6 +724,6 @@
         p.addEventListener("focusout", (e) => { if (e.target.closest("#srList")) onListFocusOut(e); });
     }
 
-    window.smartSendOpen = (id) => openCampaign(Number(id));      // used by the AI Copilot ("open my campaign")
+    window.smartSendOpen = (id) => openCampaign(Number(id));      // used by the AI Pilot ("open my campaign")
     document.addEventListener("DOMContentLoaded", init);
 })();

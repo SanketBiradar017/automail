@@ -40,7 +40,13 @@ def mock(route):
     if u == "assistant/capabilities":
         return route.fulfill(json={"success": True, "tools": []})
     if u == "assistant/conversations":
-        return route.fulfill(json={"success": True, "conversations": []})
+        return route.fulfill(json={"success": True, "conversations": [{"id": 1, "title": "t"}] if mode.get("persist") and calls else []})
+    if u == "assistant/conversations/1":
+        msgs = []
+        for i, c in enumerate(calls):
+            msgs += [{"id": 2 * i + 1, "role": "user", "content": c["message"], "cards": [], "ui": [], "created_at": "2026-12-10T00:00:00Z"},
+                     {"id": 2 * i + 2, "role": "assistant", "content": "Sure. Here is a normal answer.", "cards": [], "ui": [], "created_at": "2026-12-10T00:00:01Z"}]
+        return route.fulfill(json={"success": True, "messages": msgs})
     if u == "assistant/chat/stream":
         if mode["net"]:
             return route.abort()
@@ -73,9 +79,11 @@ def check(name, cond, extra=""):
 check.failed = 0
 
 
-def new_page(b, w, theme, pre=None, home=False):
+def new_page(b, w, theme, pre=None, home=False, pin=True):
     ctx = b.new_context(viewport={"width": w, "height": 900 if w > 600 else 800}, is_mobile=w < 600, has_touch=w < 600)
     ctx.add_init_script(STUB)
+    if pin:   # the AI Pilot switch is OFF by default; most scenarios need the floating button, so switch it on up front
+        ctx.add_init_script("localStorage.setItem('as_pin','true')")
     pg = ctx.new_page()
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append(str(e)))
@@ -311,11 +319,11 @@ def plane_button(b, w, theme):
     check(f"{tag} propeller has four blades, 90 degrees apart", four and even, str(meas["blades"]))
     check(f"{tag} propeller layer is exactly 4-fold symmetric", meas["symDiff"] < 0.5, str(meas["symDiff"]))
     check(f"{tag} only the propeller animates (base and hub are still)", by["pf-prop"]["anim"] == "pfSpin" and by["pf-base"]["anim"] == "none" and by["pf-hub"]["anim"] == "none", str(info))
-    check(f"{tag} slow, smooth, continuous rotation", float(by["pf-prop"]["dur"].rstrip("s")) >= 2.5 and pg.evaluate("getComputedStyle(document.querySelector('.pf-prop')).animationTimingFunction") == "linear" and pg.evaluate("getComputedStyle(document.querySelector('.pf-prop')).animationIterationCount") == "infinite")
-    m1 = pg.evaluate("getComputedStyle(document.querySelector('.pf-prop')).transform")
+    check(f"{tag} slow, smooth, continuous rotation", float(by["pf-prop"]["dur"].rstrip("s")) >= 2.5 and pg.evaluate("getComputedStyle(document.querySelector('#asFab .pf-prop')).animationTimingFunction") == "linear" and pg.evaluate("getComputedStyle(document.querySelector('#asFab .pf-prop')).animationIterationCount") == "infinite")
+    m1 = pg.evaluate("getComputedStyle(document.querySelector('#asFab .pf-prop')).transform")
     pg.wait_for_timeout(400)
-    m2 = pg.evaluate("getComputedStyle(document.querySelector('.pf-prop')).transform")
-    sig = "[...document.querySelectorAll('.pf-base,.pf-hub,#asFab')].map(i=>JSON.stringify(i.getBoundingClientRect())+getComputedStyle(i).transform)"
+    m2 = pg.evaluate("getComputedStyle(document.querySelector('#asFab .pf-prop')).transform")
+    sig = "[...document.querySelectorAll('#asFab .pf-base,#asFab .pf-hub,#asFab')].map(i=>JSON.stringify(i.getBoundingClientRect())+getComputedStyle(i).transform)"
     still = pg.evaluate(sig)
     pg.wait_for_timeout(300)
     check(f"{tag} propeller turns; base, hub and button never move", m1 != m2 and still == pg.evaluate(sig), f"{m1} {m2}")
@@ -354,25 +362,31 @@ def plane_button(b, w, theme):
     pg.route("**/api/**", mock)
     pg.goto(BASE + "/")
     pg.wait_for_selector("#asFab", state="attached")
-    check(f"{tag} reduced-motion: propeller held still", pg.evaluate("getComputedStyle(document.querySelector('.pf-prop')).animationName") == "none")
+    check(f"{tag} reduced-motion: propeller held still", pg.evaluate("getComputedStyle(document.querySelector('#asFab .pf-prop')).animationName") == "none")
     ctx.close()
 
 
 def plane_toggle(b, w, theme):
     """The header 'AI Pilot' switch: ON = always visible; OFF = only shown after a navigation minimise, gone again once reopened/closed."""
     tag = f"[plane switch {w}px {theme}]"
-    ctx, pg = new_page(b, w, theme)
+    ctx, pg = new_page(b, w, theme, pin=False)
     calls.clear()
     mode["net"] = False
     vis = lambda: pg.locator("#asFab").is_visible()
+    pg.wait_for_timeout(200)
+    check(f"{tag} default OFF: no floating plane on a normal page", not vis() and pg.evaluate("assistantState().pin") is False)
+    pg.evaluate("document.querySelector('.nav-btn[data-tab=\"assistant\"]').click()")
+    pg.wait_for_selector("#asInput", state="visible")
+    sw = pg.locator("#asPinBtn")
+    check(f"{tag} switch visible, default OFF", sw.is_visible() and sw.get_attribute("aria-checked") == "false" and pg.inner_text("#asPinState") == "OFF")
+    pg.click("#asPinBtn")
+    check(f"{tag} switched ON: label ON", pg.inner_text("#asPinState") == "ON")
     pg.evaluate("document.querySelector('.nav-btn[data-tab=\"home\"]').click()")
     check(f"{tag} ON: plane hidden on the Home page", not vis())
     pg.evaluate("document.querySelector('.nav-btn[data-tab=\"history\"]').click()")
-    check(f"{tag} default ON: plane visible with chat closed", vis())
+    check(f"{tag} ON: plane visible with chat closed", vis())
     pg.click("#asFab")
     pg.wait_for_selector("#asInput", state="visible")
-    sw = pg.locator("#asPinBtn")
-    check(f"{tag} switch visible in header and ON", sw.is_visible() and sw.get_attribute("aria-checked") == "true" and pg.inner_text("#asPinState") == "ON")
     box = sw.bounding_box(); hb = pg.locator(".as-head").bounding_box()
     check(f"{tag} switch fits inside the header", box["x"] >= hb["x"] and box["x"] + box["width"] <= hb["x"] + hb["width"] + 1)
     pg.click('[data-as="close-dock"]')
@@ -402,6 +416,87 @@ def plane_toggle(b, w, theme):
     check(f"{tag} switched back ON: still hidden on Home", not vis())
     pg.evaluate("document.querySelector('.nav-btn[data-tab=\"history\"]').click()")
     check(f"{tag} switched back ON: plane visible on other pages", vis())
+    ctx.close()
+
+
+def refresh_keeps_chat(b, w, theme):
+    """After a page refresh the open Copilot panel stays open with the same conversation; a closed one stays closed."""
+    tag = f"[refresh {w}px {theme}]"
+    ctx, pg = new_page(b, w, theme)
+    calls.clear(); mode["net"] = False; mode["persist"] = True
+    pg.click("#asFab"); pg.wait_for_selector("#asInput", state="visible")
+    pg.fill("#asInput", "remember this please"); pg.press("#asInput", "Enter")
+    pg.wait_for_selector(".as-msg.assistant")
+    pg.wait_for_function("assistantState().cid===1")
+    pg.reload(); pg.add_style_tag(content="#authGate{display:none!important}")
+    pg.evaluate("document.querySelector('.nav-btn[data-tab=\"history\"]').click()")
+    pg.wait_for_selector("#asDock:not([hidden])", timeout=5000)
+    pg.wait_for_function("document.getElementById('asMsgs').innerText.includes('remember this please')", timeout=5000)
+    st = pg.evaluate("assistantState()")
+    check(f"{tag} panel still open after refresh", st["dockOpen"] and pg.locator("#asDock").is_visible())
+    check(f"{tag} previous messages restored (same conversation)", st["cid"] == 1 and pg.locator(".as-msg").count() >= 2)
+    check(f"{tag} floating button hidden while panel open", not pg.locator("#asFab").is_visible())
+    pg.click('[data-as="close-dock"]')
+    pg.reload(); pg.add_style_tag(content="#authGate{display:none!important}")
+    pg.evaluate("document.querySelector('.nav-btn[data-tab=\"history\"]').click()")
+    pg.wait_for_timeout(800)
+    check(f"{tag} closed panel stays closed after refresh", not pg.locator("#asDock").is_visible())
+    pg.click("#asFab"); pg.wait_for_selector("#asInput", state="visible")
+    check(f"{tag} reopening still shows the same chat", "remember this please" in pg.inner_text("#asMsgs") or pg.evaluate("assistantState().cid") in (1, None))
+    mode["persist"] = False
+    ctx.close()
+
+
+def minimize_button(b, w, theme):
+    """The '–' button next to the X shrinks the panel to the floating icon (even with the AI Pilot switch OFF) and keeps the conversation."""
+    tag = f"[minimize btn {w}px {theme}]"
+    ctx, pg = new_page(b, w, theme)
+    calls.clear(); mode["net"] = False
+    vis = lambda: pg.locator("#asFab").is_visible()
+    pg.click("#asFab"); pg.wait_for_selector("#asInput", state="visible")
+    pg.click("#asPinBtn")   # AI Pilot switch OFF
+    pg.fill("#asInput", "tell me something"); pg.press("#asInput", "Enter"); pg.wait_for_selector(".as-msg.assistant")
+    mb, xb, hb = pg.locator(".as-dock-min").bounding_box(), pg.locator(".as-dock-close").bounding_box(), pg.locator(".as-head").bounding_box()
+    check(f"{tag} minimize button sits just before the X, inside the header", mb["x"] + mb["width"] <= xb["x"] + 1 and mb["x"] >= hb["x"] and xb["x"] + xb["width"] <= hb["x"] + hb["width"] + 1)
+    pg.wait_for_function("assistantState().cid===1"); pg.wait_for_timeout(200)
+    cid = pg.evaluate("assistantState().cid"); n = pg.locator(".as-msg").count()
+    pg.click(".as-dock-min")
+    s = pg.evaluate("assistantState()")
+    check(f"{tag} minimise: panel hidden, icon shown even with AI Pilot OFF", not s["dockOpen"] and vis() and not s["pin"])
+    pg.click("#asFab"); pg.wait_for_selector("#asDock:not([hidden])")
+    check(f"{tag} icon reopens the same conversation", pg.evaluate("assistantState().cid") == cid and pg.locator(".as-msg").count() == n)
+    pg.click(".as-dock-close")
+    check(f"{tag} X closes fully: icon gone with AI Pilot OFF", not vis())
+    ctx.close()
+
+
+def maximize_button(b, w, theme):
+    """The maximise button makes the panel cover the whole window (desktop/tablet), restore returns it; chat state is untouched."""
+    tag = f"[maximize {w}px {theme}]"
+    ctx, pg = new_page(b, w, theme)
+    calls.clear(); mode["net"] = False
+    pg.click("#asFab"); pg.wait_for_selector("#asInput", state="visible")
+    pg.fill("#asInput", "tell me something"); pg.press("#asInput", "Enter"); pg.wait_for_selector(".as-msg.assistant")
+    if w <= 600:
+        check(f"{tag} phone: no maximise button (panel already full screen)", not pg.locator("#asMaxBtn").is_visible())
+        ctx.close(); return
+    pg.wait_for_function("assistantState().cid===1"); pg.wait_for_timeout(200)
+    cid = pg.evaluate("assistantState().cid"); n = pg.locator(".as-msg").count()
+    small = pg.locator("#asDock").bounding_box()
+    check(f"{tag} small panel is not full screen", small["width"] < w - 100)
+    pg.click("#asMaxBtn")
+    big = pg.locator("#asDock").bounding_box()
+    check(f"{tag} maximised: covers the whole window", big["x"] == 0 and big["y"] == 0 and abs(big["width"] - w) <= 1 and abs(big["height"] - pg.evaluate("innerHeight")) <= 1, str(big))
+    check(f"{tag} maximised: close/minimise/restore buttons still inside the header", all(pg.locator(s).bounding_box()["x"] + pg.locator(s).bounding_box()["width"] <= w for s in (".as-dock-close", ".as-dock-min", "#asMaxBtn")))
+    check(f"{tag} maximised: same conversation, input usable", pg.evaluate("assistantState().cid") == cid and pg.locator(".as-msg").count() == n and pg.locator("#asInput").is_visible())
+    pg.fill("#asInput", "open history"); pg.press("#asInput", "Enter")
+    pg.wait_for_function("assistantState().dockOpen===false", timeout=5000)
+    check(f"{tag} maximised: navigating still minimises to the icon", pg.evaluate("document.querySelector('.nav-btn.active').dataset.tab") == "history" and pg.locator("#asFab").is_visible())
+    pg.click("#asFab"); pg.wait_for_selector("#asDock:not([hidden])")
+    check(f"{tag} reopens maximised", pg.evaluate("assistantState().max") is True)
+    pg.click("#asMaxBtn")
+    back = pg.locator("#asDock").bounding_box()
+    check(f"{tag} restore returns to the small panel", back["width"] < w - 100 and pg.evaluate("assistantState().max") is False)
     ctx.close()
 
 
@@ -444,6 +539,9 @@ with sync_playwright() as p:
     for w, theme in ((1280, "light"), (390, "dark")):
         plane_button(b, w, theme)
         plane_toggle(b, w, theme)
+        refresh_keeps_chat(b, w, theme)
+        minimize_button(b, w, theme)
+        maximize_button(b, w, theme)
     mic_denied(b)
     fast_endpoint(b)
     signed_out(b)

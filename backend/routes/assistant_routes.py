@@ -1,4 +1,4 @@
-"""AI Copilot API. Every route needs the signed-in user (the global session middleware); all rows are scoped to them."""
+"""AI Pilot API. Every route needs the signed-in user (the global session middleware); all rows are scoped to them."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -11,7 +11,7 @@ from backend.models import AssistantAction, AssistantConversation
 from backend.tenancy import scoped
 from backend.user_context import current_user
 
-router = APIRouter(prefix="/api/assistant", tags=["AI Copilot"])
+router = APIRouter(prefix="/api/assistant", tags=["AI Pilot"])
 
 
 class ChatRequest(BaseModel):
@@ -95,7 +95,7 @@ _warm = {"at": 0.0, "busy": False}
 
 @router.post("/warmup")
 def warmup():
-    """An idle model connection goes cold (the first call after a pause took 10 s+). The client pings this when the Copilot is opened and
+    """An idle model connection goes cold (the first call after a pause took 10 s+). The client pings this when the Pilot is opened and
     every couple of minutes while it is in use; a tiny model call is made only if the last one was more than 100 s ago."""
     now = _time.time()
     if now - _warm["at"] > 100 and not _warm["busy"]:

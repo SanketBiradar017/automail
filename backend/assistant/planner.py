@@ -13,7 +13,7 @@ from typing import List
 
 from backend.assistant import tools
 
-LLM_TIMEOUT_SECONDS = 35
+LLM_TIMEOUT_SECONDS = 20
 _POOL = ThreadPoolExecutor(max_workers=16)
 # Tail latency: the model usually answers in under a second but now and then a call stalls for 10-30 s. If nothing has come back
 # after these many seconds, the same request is sent again in parallel and whichever answers first wins. OPT-IN (AI_HEDGE_SECONDS="2,5" or
@@ -34,7 +34,7 @@ def hedge_schedule() -> List[float]:
     h1 = max(2.5, 3 * med)                             # only hedge when a call is clearly slower than usual
     return [h1, h1 * 2.5]
 
-SYSTEM = """You are the AutoMail AI Copilot inside an email outreach app (Gmail sending, bulk campaigns, Smart Send AI, follow-ups, \
+SYSTEM = """You are the AutoMail AI Pilot inside an email outreach app (Gmail sending, bulk campaigns, Smart Send AI, follow-ups, \
 scheduling, history, analytics, templates, Inbox Analysis, Reply Assistant). You help the signed-in user by calling tools.
 
 How you work:

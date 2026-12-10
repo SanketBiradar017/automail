@@ -121,12 +121,36 @@ _SCREEN_WORDS = {
     "schedule": "schedule", "scheduled": "schedule", "scheduled emails": "schedule", "follow ups": "followups", "follow-ups": "followups",
     "followups": "followups", "follow up": "followups", "templates": "templates", "template library": "templates", "inbox": "inbox",
     "inbox analysis": "inboxanalysis", "sent": "sent", "sent mail": "sent", "reply assistant": "replies", "replies": "replies",
-    "analytics": "analytics", "copilot": "assistant", "assistant": "assistant", "gmail settings": "gmail_settings", "account": "gmail_settings",
+    "analytics": "analytics", "copilot": "assistant", "pilot": "assistant", "ai pilot": "assistant", "ai copilot": "assistant", "assistant": "assistant", "gmail settings": "gmail_settings", "account": "gmail_settings",
     "settings": "gmail_settings", "account settings": "gmail_settings", "campaigns": "bulk", "scheduled email": "schedule",
 }
 _NAV = re.compile(r"^\s*(?:please\s+)?(?:open|go to|take me to|show me|switch to|navigate to)\s+(?:the\s+|my\s+)?(.+?)(?:\s+(?:page|tab|screen))?\s*[.!]*\s*$", re.I)
 _THEME = re.compile(r"^\s*(?:please\s+)?(?:switch|change|turn|set|go)\s*(?:to|on)?\s*(?:the\s+)?(dark|light)(?:\s+(?:mode|theme))?\s*[.!]*\s*$|^\s*(dark|light)\s+(?:mode|theme)\s*[.!]*\s*$", re.I)
 _LABEL = {"smart_send": "Smart Send AI", "gmail_settings": "your account menu", "inboxanalysis": "Inbox Analysis", "followups": "Follow-ups"}
+
+
+_VOCAB = ("email emails mail mails sent send scheduled schedule follow followup followups analytics analysis inbox history templates template "
+          "replies replied reply bounced failed delivered opened open show list dark light mode theme campaign campaigns compose bulk many total number "
+          "today week month year thanks hello pending recent latest summary summarize assistant settings gmail connected status copilot pilot cancel delete "
+          "remove draft write create unread messages message count week days last this have switch navigate what which please take").split()
+_VOCAB_SET = set(_VOCAB)
+
+
+def _fix(text: str) -> str:
+    """Repair small spelling slips ('emial', 'scheduld', 'anlytics') so the instant paths still understand the question. Used only to route;
+    the model always gets the user's original words."""
+    import difflib
+
+    def one(m):
+        w = m.group(0)
+        lw = w.lower()
+        if lw in _VOCAB_SET:
+            return w
+        hit = [v for v in _VOCAB if len(v) == len(lw) and sorted(v) == sorted(lw)][:1]     # swapped letters ('opne', 'tmeplates')
+        if not hit:
+            hit = difflib.get_close_matches(lw, _VOCAB, n=1, cutoff=0.8)
+        return hit[0] if hit else w
+    return re.sub(r"[A-Za-z]{4,}", one, text)
 
 
 def instant(text: str):
@@ -161,7 +185,7 @@ _WRITE = re.compile(r"\b(cancel|delete|remove|stop|send|schedule|start|pause|res
 
 _NOT_DIRECT = re.compile(r"\b(summari[sz]e|summary|from|about|who|why|which|reply|replied|how many|compare|oldest|newest|biggest)\b", re.I)
 _CHAT = re.compile(r"^\s*(thanks|thank you|thx|ok|okay|cool|great|got it|that'?s all|that is all|nothing|never ?mind|no thanks|perfect)[\s.!]*$", re.I)
-_HELLO = re.compile(r"^\s*(hi|hello|hey|good (morning|afternoon|evening))( there| copilot)?[\s.!]*$", re.I)
+_HELLO = re.compile(r"^\s*(hi|hello|hey|good (morning|afternoon|evening))( there| copilot| pilot)?[\s.!]*$", re.I)
 _WHERE = re.compile(r"\bwhat can i do (here|on this (page|screen))\b|\bwhere am i\b|\bwhat(?:'s| is) this (page|screen)\b|\bexplain this (page|screen)\b", re.I)
 _HOWTO = re.compile(r"^\s*(?:how (?:do|does|can) (?:i |the |a )?(?:use |set up )?(.+?)(?: work)?|what (?:is|are) (?:the )?(.+?)|explain (?:the )?(.+?)|tell me about (?:the )?(.+?))\s*[?.!]*\s*$", re.I)
 _FROM = re.compile(r"^\s*(?:please\s+)?(?:find|show|search(?: for)?|look up|get|list)\s+(?:me\s+)?(?:all\s+)?(?:the\s+)?(?:emails?|mails?|messages?)\s+(?:from|by)\s+(.{2,40}?)\s*[.?!]*\s*$", re.I)
@@ -188,14 +212,40 @@ def local_answer(text: str, page: str = ""):
     return None
 
 
+_COUNT = re.compile(r"\bhow (?:many|much)\b.*\b(?:emails?|mails?|messages?)\b.*\b(sent|delivered|replied|bounced|failed|opened)\b|"
+                    r"\b(?:number|count|total)\b.*\b(?:emails?|mails?)\b.*\b(sent|delivered|replied|bounced|failed|opened)\b|"
+                    r"\bhow many (?:emails?|mails?) (?:have |did |has )?(?:i|we) (sent|send)\b", re.I)
+_PERIODS = [(re.compile(r"\btoday\b", re.I), 1, "today"), (re.compile(r"\b(this|last|past)\s+week\b|\b7 days\b", re.I), 7, "in the last 7 days"),
+            (re.compile(r"\b(this|last|past)\s+month\b|\b30 days\b", re.I), 30, "in the last 30 days"),
+            (re.compile(r"\b(this|last|past)\s+year\b|\b(365|12 months)\b", re.I), 365, "in the last year")]
+
+
+def _count_question(t: str):
+    m = _COUNT.search(t)
+    if not m:
+        return None
+    word = next(g for g in m.groups() if g).lower()
+    word = "sent" if word == "send" else word
+    for rx, days, label in _PERIODS:
+        if rx.search(t):
+            return "analytics_overview", {"days": days}, f"count:{word}:{days}:{label}"
+    return "analytics_overview", {"days": 365}, f"count:{word}:365:in the last year"
+
+
 def direct(text: str):
     """(tool, args, label) for a plain read-only question, else None."""
-    t = text.strip()
-    if len(t) > 140 or _WRITE.search(t):
+    raw = text.strip()
+    if len(raw) > 140:
         return None
-    m = _FROM.match(t)
-    if m:
+    m = _FROM.match(raw)                                   # names are matched on the original words, never "corrected"
+    if m and not _WRITE.search(raw):
         return "search_inbox", {"query": m.group(1).strip(), "days": 90}, "from " + m.group(1).strip()
+    t = _fix(raw)
+    if _WRITE.search(t):
+        return None
+    c = _count_question(t)
+    if c:
+        return c
     if _NOT_DIRECT.search(t):
         return None
     for rx, tool, args, label in _DIRECT:
@@ -207,6 +257,20 @@ def direct(text: str):
 def _direct_say(label: str, res: "tools.ToolResult") -> str:
     if not res.ok:
         return res.error or "I could not read that."
+    if label.startswith("count:"):
+        _c, word, days, period = label.split(":", 3)
+        tot = (res.data or {}).get("totals", {})
+        n = int(tot.get(word, 0) or 0)
+        s_ = "" if n == 1 else "s"
+        say = {"sent": f"You sent {n} email{s_} {period}.",
+               "delivered": f"{n} email{s_} {'was' if n == 1 else 'were'} delivered {period}.",
+               "replied": f"{n} email{s_} got a reply {period}.",
+               "bounced": f"{n} email{s_} bounced {period}.",
+               "failed": f"{n} email{s_} failed to send {period}.",
+               "opened": f"{n} email{s_} {'was' if n == 1 else 'were'} opened {period}."}[word]
+        if word == "sent" and n:
+            say += f" {int(tot.get('delivered', 0) or 0)} delivered, {int(tot.get('replied', 0) or 0)} replied."
+        return say
     card = res.card or {}
     rows = card.get("rows")
     if rows is not None and label.startswith("from "):
@@ -247,14 +311,15 @@ def chat(db: Session, conv: Optional[AssistantConversation], text: str, tz: str 
         out["resolved"] = [{"id": pending.id, "status": "cancelled", "result": ""}]
         return out
 
-    quick = instant(text)
+    norm = _fix(text)
+    quick = instant(norm)
     if quick:
         return _finish(db, conv, user_msg, quick[0], [], quick[1], None, None)
 
     if _UNSUPPORTED.search(text):
         return _finish(db, conv, user_msg, "I can't do that one from here. I can pause or resume a single follow-up, cancel a scheduled email, "
                        "or take you to the right page. Which would you like?", [], [], None, None)
-    la = local_answer(text, page)
+    la = local_answer(norm, page)
     if la:
         return _finish(db, conv, user_msg, la, [], [], None, None)
     dq = direct(text)

@@ -660,3 +660,34 @@ def test_model_calls_run_as_the_signed_in_user(monkeypatch):
         planner.plan("p", on_say=lambda d: None)
         planner.plan("p")
     assert seen == ["who@x.com", "who@x.com"]
+
+
+def test_how_many_sent_is_answered_instantly_from_the_data(llm):
+    a, b = new_client("a@x.com"), new_client("b@x.com")
+    seed_emails("a@x.com", n=3, replied=(0,))
+    r = chat(a, "how many mails i have sent")
+    assert "You sent 3 emails" in r["message"]["content"] and "1 replied" in r["message"]["content"]
+    assert "You sent 0 emails" in chat(b, "how many emails have I sent")["message"]["content"]       # never another user's numbers
+    assert llm.prompts == []
+
+
+@pytest.mark.parametrize("typo", ["how many emials have I sent", "how many mials i hve sentt", "how many emails did i snet this week", "HOW MANY MAILS HAVE I SENT?"])
+def test_spelling_mistakes_still_reach_the_instant_answer(llm, typo):
+    a = new_client("a@x.com")
+    seed_emails("a@x.com", n=2)
+    assert "You sent 2 emails" in chat(a, typo)["message"]["content"]
+    assert llm.prompts == []
+
+
+def test_typos_in_commands_and_lists_are_understood(llm):
+    a = new_client("a@x.com")
+    assert chat(a, "opne anlytics")["message"]["ui"][0]["screen"] == "analytics"
+    assert chat(a, "swich to dark mode")["message"]["ui"][0]["value"] == "dark"
+    assert "scheduled" in chat(a, "show my scheduld emails")["message"]["content"].lower()
+    assert llm.prompts == []
+
+
+def test_a_name_in_a_search_is_not_autocorrected(llm):
+    assert service.direct("find emails from Mailo")[1]["query"] == "Mailo"
+    assert service.direct("how many emails have I seen") is None          # 'seen' must not become 'sent'
+    assert service.direct("send an email to bob about sent items") is None  # writing words never take the shortcut

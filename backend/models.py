@@ -360,7 +360,7 @@ class InboxMessage(Base):
 
 
 class AssistantConversation(Base):
-    """AI Copilot chat. Everything the assistant does for a user is stored under their owner_email."""
+    """AI Pilot chat. Everything the assistant does for a user is stored under their owner_email."""
     __tablename__ = "assistant_conversations"
 
     id = Column(Integer, primary_key=True, index=True)

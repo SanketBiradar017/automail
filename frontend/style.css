@@ -3672,7 +3672,7 @@ header a.logo .logo-mark-img { width: 29px; height: 29px; }
 @media (max-width: 600px) { .sr-sample { display: none; } .sr-drop { padding: 24px 14px; } .sr-head-row { flex-wrap: wrap; gap: 8px; } }
 
 /* =====================================================================
-   AI Copilot (chat + voice)
+   AI Pilot (chat + voice)
    ===================================================================== */
 .as-root { display: flex; flex-direction: column; min-height: 0; height: min(72vh, 720px); border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; position: relative; }
 .as-root.wide { flex-direction: row; }
@@ -3692,8 +3692,9 @@ header a.logo .logo-mark-img { width: 29px; height: 29px; }
 .as-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
 .as-title span { font-size: 12px; color: var(--text-muted); }
 .as-root.wide .as-list-btn { display: none; }
-.as-dock-close { display: none; }
-.as-root.in-dock .as-dock-close { display: inline-flex; }
+.as-dock-close, .as-dock-min, .as-dock-max { display: none; }
+.as-root.in-dock .as-dock-close, .as-root.in-dock .as-dock-min, .as-root.in-dock .as-dock-max { display: inline-flex; }
+.as-dock-min { font-size: 18px; font-weight: 700; line-height: 1; }
 .as-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 36px; padding: 0 8px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text); cursor: pointer; font-size: 16px; transition: background .15s, border-color .15s; }
 .as-icon:hover { background: var(--hover-strong, rgba(0,0,0,.06)); }
 .as-icon.on { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -3824,7 +3825,7 @@ table.as-table { display: table; width: 100%; border-collapse: collapse; font-si
 .campaign-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
 .rp-lbl { flex: none; }
 
-/* ---- Copilot on phones: tidy header, roomy two-row composer that is always visible ---- */
+/* ---- Pilot on phones: tidy header, roomy two-row composer that is always visible ---- */
 @media (max-width: 640px) {
     .as-root { height: clamp(460px, calc(100dvh - 200px), 720px); }
     .as-dock .as-root { height: 100%; }
@@ -3850,7 +3851,7 @@ table.as-table { display: table; width: 100%; border-collapse: collapse; font-si
     #screenAssistant .as-root { width: calc(100% + 20px); margin-left: -10px; margin-right: -10px; border-radius: 16px; }   /* wider chat, same space on both sides */
 }
 
-/* ---- Minimised Copilot: the supplied pilot-and-plane artwork itself (transparent PNG, no circle/border/badge/background). Only the 4-blade propeller moves. ---- */
+/* ---- Minimised Pilot: the supplied pilot-and-plane artwork itself (transparent PNG, no circle/border/badge/background). Only the 4-blade propeller moves. ---- */
 .as-fab.as-fab-plane { position: fixed; right: 12px; bottom: 8px; width: 104px; aspect-ratio: 382 / 315; height: auto; padding: 0; gap: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible;
     display: block; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: none; }
 .as-fab.as-fab-plane:hover, .as-fab.as-fab-plane:active { transform: none; background: none; box-shadow: none; }   /* the picture never moves except the propeller */
@@ -3866,7 +3867,7 @@ table.as-table { display: table; width: 100%; border-collapse: collapse; font-si
 .as-agent-ind { bottom: 100px; right: 24px; }
 @media (max-width: 640px) { .as-agent-ind { bottom: 82px; right: 12px; } }
 
-/* Home: Copilot how-to box */
+/* Home: Pilot how-to box */
 .copilot-tip { display: flex; align-items: center; gap: 18px; max-width: 980px; margin: 60px auto 0; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 16px; box-shadow: var(--shadow); }
 .copilot-tip .ct-bot { flex: none; width: 112px; aspect-ratio: 382 / 315; position: relative; }
 .copilot-tip .ct-bot img { position: absolute; display: block; max-width: none; }
@@ -3878,7 +3879,27 @@ table.as-table { display: table; width: 100%; border-collapse: collapse; font-si
 .ct-pill { display: inline-block; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; background: var(--bg, transparent); }
 @media (max-width: 640px) { .copilot-tip { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px; } .copilot-tip .ct-bot { width: 84px; } }
 
-/* Copilot page on desktop/tablet: the chat fills the window height instead of stopping at a fixed size */
+/* Pilot page on desktop/tablet: the chat fills the window height instead of stopping at a fixed size */
 @media (min-width: 641px) {
     #screenAssistant .as-root { height: calc(100vh - 295px); height: calc(100dvh - 295px); min-height: 460px; max-height: none; }
 }
+
+/* Floating Pilot panel (any screen size): it is a narrow column, so use the compact header and the two-row composer everywhere */
+.as-dock .as-head { gap: 4px; padding: 8px; flex-wrap: nowrap; }
+.as-dock .as-title { flex: 1 1 auto; min-width: 0; }
+.as-dock .as-title strong { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.as-dock .as-title span { display: none; }
+.as-dock .as-agent { padding: 5px 8px; flex: none; }
+.as-dock .as-agent-lbl { display: none; }
+.as-dock .as-icon { min-width: 34px; height: 34px; padding: 0 6px; flex: none; }
+.as-dock .as-composer { flex-wrap: wrap; gap: 8px; padding: 8px 10px 10px; }
+.as-dock .as-composer textarea { flex: 1 1 100%; order: 1; min-height: 44px; }
+.as-dock .as-bar { order: 2; width: 100%; gap: 6px; }
+.as-dock .as-bar .as-icon { border: 1px solid var(--border-soft); }
+.as-dock .as-bar .as-send { flex: 1; margin-left: auto; min-height: 40px; }
+.as-dock .as-msgs { padding-left: 10px; padding-right: 10px; }
+
+/* Maximised Pilot: covers the whole window (not offered on phones, where the panel is already full screen) */
+.as-dock.max { inset: 0; right: 0; bottom: 0; width: 100%; height: 100%; max-width: none; border-radius: 0; box-shadow: none; z-index: 90; }
+.as-dock.max .as-root { border-radius: 0; border: 0; }
+@media (max-width: 600px) { .as-dock-max { display: none !important; } }
